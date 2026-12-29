@@ -33,16 +33,11 @@
   </script>
   <style>
     * { box-sizing: border-box; }
-    html, body {
-      overflow-x: hidden;
-      max-width: 100%;
-    }
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #f8fafc;
       color: #0f172a;
       -webkit-font-smoothing: antialiased;
-      touch-action: manipulation;
     }
     .drop-active {
       border-color: #2563eb !important;
@@ -60,8 +55,6 @@
     .custom-scroll::-webkit-scrollbar-track { background: transparent; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
     .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(6px); }
@@ -116,6 +109,16 @@
     .dot-bounce-3 { animation: dotBounce 1.2s infinite ease-in-out 0.32s; }
 
     .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    html, body {
+      overflow-x: hidden;
+      max-width: 100%;
+    }
+    body {
+      touch-action: manipulation;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     /* Animasi Notifikasi & Popup Menarik */
     @keyframes bellRing {
@@ -217,7 +220,7 @@
 
   <!-- DEMO MODE INFO BANNER (Otomatis hilang saat terhubung ke URL Apps Script live) -->
   <div id="demoBanner" class="hidden bg-blue-50/90 border-b border-blue-200/80">
-    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
       <div class="flex items-center gap-2">
         <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0"></i>
         <span>
@@ -495,7 +498,7 @@
           <h3 class="text-sm font-bold text-red-900">Gagal Memuat Isi Folder</h3>
           <p id="errorMessage" class="text-xs text-red-700 mt-1 max-w-md mx-auto"></p>
         </div>
-        <div class="flex flex-wrap items-center justify-center gap-2">
+        <div class="flex items-center justify-center gap-2">
           <button id="btnRetryLoad" type="button" class="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700">Coba Lagi</button>
           <button id="btnBackToRoot" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50">Ke Folder Utama</button>
           <button id="btnFixApi" type="button" class="px-4 py-2 rounded-xl bg-white border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50">Cek Koneksi API</button>
@@ -515,7 +518,7 @@
 
       <!-- Photos Section -->
       <div id="photosSection" class="hidden space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center justify-between">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
             <i data-lucide="image" class="w-3.5 h-3.5"></i>
             <span>Galeri Foto (<span id="photoSectionCount">0</span>)</span>
@@ -572,7 +575,7 @@
 
   <!-- MODAL: CREATE / RENAME FOLDER -->
   <div id="folderModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[90dvh] overflow-y-auto custom-scroll">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in">
       <div class="flex items-center justify-between">
         <h3 id="folderModalTitle" class="text-base font-bold text-slate-900">Buat Folder Baru</h3>
         <button id="btnCloseFolderModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
@@ -581,7 +584,7 @@
       </div>
       <form id="folderModalForm" class="space-y-4">
         <div>
-          <label for="folderNameInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Folder</label>
+          <label id="folderNameLabel" for="folderNameInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Folder</label>
           <input id="folderNameInput" type="text" maxlength="100" required placeholder="Contoh: Dokumentasi Kegiatan 2026"
             class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
         </div>
@@ -595,7 +598,7 @@
 
   <!-- MODAL: PASSWORD PROTECTION (Hanya muncul saat klik Edit, Hapus, atau Koneksi API) -->
   <div id="passwordModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[90dvh] overflow-y-auto custom-scroll">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 animate-fade-in">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
@@ -628,7 +631,7 @@
 
   <!-- MODAL: CONFIRM DELETE -->
   <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[90dvh] overflow-y-auto custom-scroll">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
           <i data-lucide="trash-2" class="w-5 h-5"></i>
@@ -649,7 +652,7 @@
 
   <!-- MODAL: KONEKSI API & MANAJEMEN API KEY (TERKUNCI PASSWORD 432778) -->
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[92dvh] overflow-y-auto custom-scroll">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 animate-fade-in max-h-[92vh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-slate-900">Koneksi API &amp; Manajemen API Key</h3>
@@ -673,7 +676,7 @@
 
         <!-- Manajemen API Key (Regenerate & Create Manual) -->
         <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-2">
             <label for="apiKeyInput" class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="key-round" class="w-3.5 h-3.5 text-blue-600"></i>
               <span>API Key (<code class="font-mono">APP_KEY</code>)</span>
@@ -696,9 +699,9 @@
 
           <div class="flex items-center gap-1.5">
             <input id="apiKeyInput" type="text" minlength="8" maxlength="80" required placeholder="Minimal 8 karakter (huruf, angka, -, _)"
-              class="flex-1 min-w-0 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+              class="flex-1 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
             <button id="btnCopyApiKey" type="button"
-              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors shrink-0"
+              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
               title="Salin API Key">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
             </button>
@@ -715,9 +718,9 @@
           </p>
         </div>
 
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex items-center justify-between gap-2 pt-1">
           <button id="btnTestConnection" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">Tes Koneksi</button>
-          <div class="flex items-center gap-2 ml-auto">
+          <div class="flex items-center gap-2">
             <button id="btnCancelSettings" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">Batal</button>
             <button id="btnSaveSettings" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700">Simpan &amp; Terapkan</button>
           </div>
@@ -757,13 +760,13 @@
         </button>
 
         <button id="lightboxDownload" type="button"
-          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors" title="Download Foto">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors" title="Download Foto">
           <i data-lucide="download" class="w-3.5 h-3.5"></i>
           <span class="hidden sm:inline">Download</span>
         </button>
 
         <button id="lightboxDelete" type="button"
-          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-red-600/85 hover:bg-red-600 text-xs font-semibold text-white transition-colors" title="Hapus Foto (Password 432778)">
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/85 hover:bg-red-600 text-xs font-semibold text-white transition-colors" title="Hapus Foto (Password 432778)">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           <span class="hidden sm:inline">Hapus</span>
         </button>
@@ -819,7 +822,7 @@
             <h3 class="text-sm font-bold text-slate-900 truncate">Notifikasi Aktivitas</h3>
             <span id="notifPanelUnreadPill" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-100 text-red-700">0 Baru</span>
           </div>
-          <p class="text-[11px] text-slate-500 truncate">Upload foto, unggah folder &amp; folder baru</p>
+          <p class="text-[11px] text-slate-500 truncate">Upload, folder baru &amp; ubah nama • Auto-hapus 7 hari</p>
         </div>
       </div>
       <div class="flex items-center gap-1 shrink-0">
@@ -849,6 +852,10 @@
       <button type="button" data-notif-filter="folder"
         class="notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-white transition-colors shrink-0">
         Folder Baru
+      </button>
+      <button type="button" data-notif-filter="rename"
+        class="notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-white transition-colors shrink-0">
+        Ubah Nama
       </button>
     </div>
 
@@ -887,6 +894,8 @@
     const STORAGE_KEY_NOTIF_SEEN = 'drivevault_notif_last_seen';
     const STORAGE_KEY_NOTIF_CLEARED = 'drivevault_notif_cleared_at';
     const STORAGE_KEY_DEMO_NOTIFS = 'drivevault_demo_notifs';
+    const NOTIF_RETENTION_DAYS = 7;
+    const NOTIF_RETENTION_MS = NOTIF_RETENTION_DAYS * 24 * 60 * 60 * 1000; // Otomatis hapus setelah 7 hari
     const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // Maks 20 MB per foto
 
     /* =========================================================================
@@ -926,6 +935,7 @@
       pendingAuthCallback: null,
       folderModalMode: 'create',
       folderModalTargetId: null,
+      folderModalOldName: '',
       pendingDeleteItems: [],
       isUploading: false,
       isDownloading: false,
@@ -1166,11 +1176,11 @@
       const badge = document.getElementById('modeBadge');
       const banner = document.getElementById('demoBanner');
       if (state.isDemo) {
-        badge.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Mode Simulasi';
         banner.classList.remove('hidden');
       } else {
-        badge.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Terhubung Aman';
         banner.classList.add('hidden');
       }
@@ -1356,9 +1366,28 @@
         if (!payload.adminToken) throw new Error('Otorisasi Admin diperlukan.');
         const f = demoStore.folders[payload.folderId];
         if (!f) throw new Error('Folder tidak ditemukan.');
-        f.name = payload.newName.trim();
+        const oldName = f.name;
+        const newName = payload.newName.trim();
+        f.name = newName;
         f.updatedAt = new Date().toISOString();
-        return { ok: true, folder: f };
+        return { ok: true, folder: f, oldName, newName };
+      }
+
+      if (action === 'renameFile') {
+        if (!payload.adminToken) throw new Error('Otorisasi Admin diperlukan.');
+        const fl = demoStore.files.find(x => x.id === payload.fileId);
+        if (!fl) throw new Error('File tidak ditemukan.');
+        const oldName = fl.name;
+        let finalName = String(payload.newName || '').trim();
+        if (!finalName) throw new Error('Nama file tidak boleh kosong.');
+        const oldExtMatch = oldName.match(/(\.[a-zA-Z0-9]{1,8})$/);
+        const newExtMatch = finalName.match(/(\.[a-zA-Z0-9]{1,8})$/);
+        if (oldExtMatch && !newExtMatch) {
+          finalName += oldExtMatch[1];
+        }
+        fl.name = finalName;
+        fl.updatedAt = new Date().toISOString();
+        return { ok: true, file: fl, oldName, newName: finalName };
       }
 
       if (action === 'deleteItems') {
@@ -1383,8 +1412,17 @@
         let saved = [];
         try {
           saved = JSON.parse(localStorage.getItem(STORAGE_KEY_DEMO_NOTIFS) || '[]');
+          if (!Array.isArray(saved)) saved = [];
         } catch (e) { saved = []; }
-        return { ok: true, notifications: Array.isArray(saved) ? saved : [] };
+        const cutoff = Date.now() - NOTIF_RETENTION_MS;
+        const fresh = saved.filter(n => {
+          const ts = new Date(n && n.createdAt ? n.createdAt : 0).getTime();
+          return ts >= cutoff;
+        });
+        if (fresh.length !== saved.length) {
+          try { localStorage.setItem(STORAGE_KEY_DEMO_NOTIFS, JSON.stringify(fresh)); } catch (e) {}
+        }
+        return { ok: true, notifications: fresh };
       }
 
       if (action === 'logNotification') {
@@ -1393,6 +1431,11 @@
           saved = JSON.parse(localStorage.getItem(STORAGE_KEY_DEMO_NOTIFS) || '[]');
           if (!Array.isArray(saved)) saved = [];
         } catch (e) { saved = []; }
+        const cutoff = Date.now() - NOTIF_RETENTION_MS;
+        saved = saved.filter(n => {
+          const ts = new Date(n && n.createdAt ? n.createdAt : 0).getTime();
+          return ts >= cutoff;
+        });
         const item = {
           id: 'ntf_demo_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
           type: payload.type || 'upload_file',
@@ -1400,6 +1443,8 @@
           message: payload.message || '',
           folderId: payload.folderId || ROOT_FOLDER_ID,
           folderName: payload.folderName || 'Foto Kegiatan Balai',
+          oldName: payload.oldName || '',
+          newName: payload.newName || '',
           count: payload.count || 1,
           createdAt: new Date().toISOString()
         };
@@ -1452,8 +1497,8 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = isLast
-          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 font-semibold text-xs sm:text-sm shrink-0'
-          : 'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-blue-700 font-medium text-xs sm:text-sm transition-colors shrink-0';
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 font-semibold text-xs sm:text-sm'
+          : 'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-blue-700 font-medium text-xs sm:text-sm transition-colors';
 
         btn.innerHTML = idx === 0
           ? `<i data-lucide="hard-drive" class="w-3.5 h-3.5 text-blue-600"></i><span>${escapeHtml(crumb.name)}</span>`
@@ -1523,7 +1568,7 @@
       showElement('foldersSection', folders.length > 0);
       showElement('photosSection', files.length > 0);
 
-      // Render Folders (Wajib ceklist folder dulu agar tombol Download Folder muncul)
+      // Render Folders
       document.getElementById('folderSectionCount').textContent = folders.length;
       const fContainer = document.getElementById('foldersContainer');
       fContainer.innerHTML = '';
@@ -1656,7 +1701,7 @@
           <div class="absolute inset-0 bg-gradient-to-t from-slate-900/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
 
           <!-- Checkbox Overlay -->
-          <div class="absolute top-2 left-2 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-95 sm:opacity-0 sm:group-hover:opacity-100'} transition-opacity">
+          <div class="absolute top-2 left-2 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
             <button type="button" class="btn-toggle-chk w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs transition-colors ${
               selected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white/90 border-slate-300 text-transparent hover:border-blue-500'
             }" title="Pilih Foto">
@@ -1664,9 +1709,12 @@
             </button>
           </div>
 
-          <!-- Quick Download & Delete Buttons -->
+          <!-- Quick Rename, Download & Delete Buttons -->
           ${!state.selectMode ? `
             <div class="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
+              <button type="button" class="btn-rename-photo w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-blue-600 text-white flex items-center justify-center transition-colors" title="Edit Nama File">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
               <button type="button" class="btn-dl-photo w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-emerald-600 text-white flex items-center justify-center transition-colors" title="Download Foto">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i>
               </button>
@@ -1692,6 +1740,16 @@
         if (!state.selectMode) setSelectMode(true);
         toggleSelectKey(key);
       });
+
+      const renamePhotoBtn = card.querySelector('.btn-rename-photo');
+      if (renamePhotoBtn) {
+        renamePhotoBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          promptPasswordForAction('Mengubah nama file memerlukan verifikasi password.', 'server', () => {
+            openFolderModal('rename_file', file);
+          });
+        });
+      }
 
       const dlBtn = card.querySelector('.btn-dl-photo');
       if (dlBtn) {
@@ -1728,7 +1786,7 @@
       const safeThumb = isSafeImageUrl(file.thumbnailUrl) ? file.thumbnailUrl : '';
 
       const row = document.createElement('div');
-      row.className = `flex items-center justify-between gap-3 px-3 sm:px-4 py-2.5 cursor-pointer transition-colors ${
+      row.className = `flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
         selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
       }`;
 
@@ -1741,12 +1799,15 @@
             class="w-11 h-11 rounded-lg object-cover bg-slate-100 border border-slate-200 shrink-0" />
           <div class="min-w-0">
             <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(file.name)}</p>
-            <p class="text-xs text-slate-400 truncate">${formatBytes(file.size)} • ${formatDate(file.updatedAt)}</p>
+            <p class="text-xs text-slate-400">${formatBytes(file.size)} • ${formatDate(file.updatedAt)}</p>
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
           <button type="button" class="btn-view-list p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Lihat Popup Preview">
             <i data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+          <button type="button" class="btn-rename-list p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama File">
+            <i data-lucide="pencil" class="w-4 h-4"></i>
           </button>
           <button type="button" class="btn-dl-list p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50" title="Download Foto">
             <i data-lucide="download" class="w-4 h-4"></i>
@@ -1762,6 +1823,13 @@
       row.querySelector('.btn-view-list').addEventListener('click', (e) => {
         e.stopPropagation();
         openLightbox(index, currentList);
+      });
+
+      row.querySelector('.btn-rename-list').addEventListener('click', (e) => {
+        e.stopPropagation();
+        promptPasswordForAction('Mengubah nama file memerlukan verifikasi password.', 'server', () => {
+          openFolderModal('rename_file', file);
+        });
       });
 
       row.querySelector('.btn-dl-list').addEventListener('click', (e) => {
@@ -2144,9 +2212,9 @@
       if (!enabled) state.selectedKeys.clear();
       const btn = document.getElementById('btnSelectMode');
       if (enabled) {
-        btn.className = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-blue-300 bg-blue-50 text-blue-700';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-blue-300 bg-blue-50 text-blue-700';
       } else {
-        btn.className = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors';
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
       }
       updateSelectionUI();
       renderContent();
@@ -2328,7 +2396,7 @@
       title.textContent = isFolderUpload
         ? `Mengunggah Folder (${validItems.length} foto)`
         : `Mengunggah ${validItems.length} Foto`;
-      setUploadAnimatedStatus(isFolderUpload ? 'Menyiapkan struktur subfolder di Google Drive...' : 'Memvalidasi keamanan gambar sebelum diunggah...');
+      setUploadAnimatedStatus(isFolderUpload ? 'Menyiapkan struktur subfolder di Google Drive...' : 'Mengompresi & memvalidasi keamanan gambar...');
       lucide.createIcons();
 
       const optimize = document.getElementById('chkOptimizeImage').checked;
@@ -2549,12 +2617,27 @@
     /* =========================================================================
      * MODALS: FOLDER, DELETE, LIGHTBOX POPUP (ZOOM/PAN/DOWNLOAD/HAPUS), KONEKSI API
      * ========================================================================= */
-    function openFolderModal(mode, folder = null) {
+    function openFolderModal(mode, target = null) {
       state.folderModalMode = mode;
-      state.folderModalTargetId = folder ? folder.id : null;
-      document.getElementById('folderModalTitle').textContent = mode === 'create' ? 'Buat Folder Baru' : 'Edit Nama Folder';
+      state.folderModalTargetId = target ? target.id : null;
+      state.folderModalOldName = target ? (target.name || '') : '';
+      const titleEl = document.getElementById('folderModalTitle');
+      const labelEl = document.getElementById('folderNameLabel');
       const input = document.getElementById('folderNameInput');
-      input.value = folder ? folder.name : '';
+      if (mode === 'rename_file') {
+        titleEl.textContent = 'Edit Nama File';
+        if (labelEl) labelEl.textContent = 'Nama File';
+        input.placeholder = 'Contoh: Dokumentasi_Kegiatan_2026.jpg';
+      } else if (mode === 'rename') {
+        titleEl.textContent = 'Edit Nama Folder';
+        if (labelEl) labelEl.textContent = 'Nama Folder';
+        input.placeholder = 'Contoh: Dokumentasi Kegiatan 2026';
+      } else {
+        titleEl.textContent = 'Buat Folder Baru';
+        if (labelEl) labelEl.textContent = 'Nama Folder';
+        input.placeholder = 'Contoh: Dokumentasi Kegiatan 2026';
+      }
+      input.value = target ? target.name : '';
       showElement('folderModal', true);
       setTimeout(() => { input.focus(); input.select(); }, 50);
     }
@@ -2632,7 +2715,7 @@
     }
 
     /* =========================================================================
-     * UTILITIES, NOTIFIKASI AKTIVITAS & POPUP NOTIFIKASI MENARIK
+     * UTILITIES & TOAST
      * ========================================================================= */
     function showElement(id, visible) {
       const el = document.getElementById(id);
@@ -2640,6 +2723,9 @@
       el.classList.toggle('hidden', !visible);
     }
 
+    /* =========================================================================
+     * SISTEM NOTIFIKASI AKTIVITAS & POPUP NOTIFIKASI MENARIK
+     * ========================================================================= */
     function initNotificationPrefs() {
       try {
         state.notifLastSeenAt = parseInt(localStorage.getItem(STORAGE_KEY_NOTIF_SEEN) || '0', 10) || 0;
@@ -2651,10 +2737,13 @@
     }
 
     function getVisibleNotifications() {
+      const now = Date.now();
       const clearedAt = state.notifClearedAt || 0;
+      const retentionCutoff = now - NOTIF_RETENTION_MS;
       return (state.notifications || []).filter(item => {
-        const ts = new Date(item.createdAt || 0).getTime();
-        return ts > clearedAt;
+        const ts = new Date(item && item.createdAt ? item.createdAt : 0).getTime();
+        if (!ts) return false;
+        return ts > clearedAt && ts >= retentionCutoff;
       });
     }
 
@@ -2719,6 +2808,7 @@
       const visible = getVisibleNotifications().filter(item => {
         if (state.notifFilter === 'upload') return item.type === 'upload_file' || item.type === 'upload_folder';
         if (state.notifFilter === 'folder') return item.type === 'create_folder';
+        if (state.notifFilter === 'rename') return item.type === 'rename_folder' || item.type === 'rename_file';
         return true;
       });
 
@@ -2730,7 +2820,7 @@
             </div>
             <div>
               <p class="text-xs font-bold text-slate-700">Belum ada notifikasi aktivitas</p>
-              <p class="text-[11px] text-slate-400 mt-0.5">Notifikasi otomatis muncul saat ada upload foto, unggah folder, atau pembuatan folder baru.</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Notifikasi muncul saat ada upload, folder baru, atau perubahan nama folder/file (otomatis terhapus setelah 7 hari).</p>
             </div>
           </div>
         `;
@@ -2760,7 +2850,31 @@
           iconStyle = 'from-amber-500 to-orange-500 text-white';
           typeLabel = 'Folder Baru';
           typePill = 'bg-amber-50 text-amber-700 border-amber-200';
+        } else if (item.type === 'rename_folder') {
+          iconName = 'pencil';
+          iconStyle = 'from-violet-500 to-purple-600 text-white';
+          typeLabel = 'Ubah Nama Folder';
+          typePill = 'bg-violet-50 text-violet-700 border-violet-200';
+        } else if (item.type === 'rename_file') {
+          iconName = 'file-pen-line';
+          iconStyle = 'from-fuchsia-500 to-purple-600 text-white';
+          typeLabel = 'Ubah Nama File';
+          typePill = 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200';
         }
+
+        const hasRenameDetail = Boolean(item.oldName && item.newName);
+        const renameDetailHtml = hasRenameDetail ? `
+          <div class="mt-1 px-2 py-1.5 rounded-lg bg-violet-50/80 border border-violet-200/80 text-[10px] leading-snug space-y-0.5">
+            <div class="flex items-center gap-1.5 text-slate-500">
+              <span class="font-semibold shrink-0">Dari:</span>
+              <span class="line-through truncate" title="${escapeHtml(item.oldName)}">${escapeHtml(item.oldName)}</span>
+            </div>
+            <div class="flex items-center gap-1.5 text-violet-800">
+              <span class="font-semibold shrink-0">Menjadi:</span>
+              <span class="font-bold truncate" title="${escapeHtml(item.newName)}">${escapeHtml(item.newName)}</span>
+            </div>
+          </div>
+        ` : '';
 
         const card = document.createElement('button');
         card.type = 'button';
@@ -2783,6 +2897,7 @@
               <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(formatRelativeTime(item.createdAt))}</span>
             </div>
             <p class="text-[11px] text-slate-600 leading-relaxed break-words">${escapeHtml(item.message || '')}</p>
+            ${renameDetailHtml}
             <div class="flex items-center justify-between gap-2 pt-0.5">
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${typePill}">
                 ${typeLabel}
@@ -2835,7 +2950,8 @@
       if (btn) btn.setAttribute('aria-expanded', next ? 'true' : 'false');
 
       if (next) {
-        renderNotificationList();
+        // Otomatis hilangkan tanda (Baru) saat tombol notifikasi diklik
+        markAllNotificationsRead();
         lucide.createIcons();
       }
     }
@@ -2862,11 +2978,18 @@
         message: entry.message || '',
         folderId: entry.folderId || state.currentFolderId || ROOT_FOLDER_ID,
         folderName: entry.folderName || 'Foto Kegiatan Balai',
+        oldName: entry.oldName || '',
+        newName: entry.newName || '',
         count: entry.count || 1,
         createdAt: entry.createdAt || new Date().toISOString()
       };
 
-      state.notifications = [localItem, ...(state.notifications || []).filter(x => x.id !== localItem.id)].slice(0, 30);
+      const retentionCutoff = Date.now() - NOTIF_RETENTION_MS;
+      state.notifications = [localItem, ...(state.notifications || []).filter(x => {
+        if (!x || x.id === localItem.id) return false;
+        const ts = new Date(x.createdAt || 0).getTime();
+        return ts >= retentionCutoff;
+      })].slice(0, 30);
       updateNotificationBadgeUI(true);
       if (state.notifPanelOpen) renderNotificationList();
 
@@ -2879,6 +3002,8 @@
             message: localItem.message,
             folderId: localItem.folderId,
             folderName: localItem.folderName,
+            oldName: localItem.oldName,
+            newName: localItem.newName,
             count: localItem.count
           });
           if (res && Array.isArray(res.notifications)) {
@@ -3075,11 +3200,10 @@
           toggleNotificationPanel(false);
         }
       });
-
       document.getElementById('btnRetryLoad').addEventListener('click', () => loadFolder(state.currentFolderId));
       document.getElementById('btnBackToRoot').addEventListener('click', () => loadFolder(ROOT_FOLDER_ID));
 
-      // Tombol Kembali (Back) Terpisah di Atas Card Tarik & Lepas Foto
+      // Tombol Kembali (Back) di Kanan Atas Card Tarik & Lepas Foto
       document.getElementById('btnBackFolder').addEventListener('click', (e) => {
         e.stopPropagation();
         if (state.breadcrumbs && state.breadcrumbs.length > 1) {
@@ -3207,7 +3331,6 @@
             'success'
           );
           await loadFolder(ROOT_FOLDER_ID);
-          await loadNotifications(true);
         } catch (err) {
           showToast(err.message || 'Gagal menyinkronkan API Key ke backend.', 'error');
         } finally {
@@ -3276,7 +3399,7 @@
 
       const closeFolderModal = () => {
         showElement('folderModal', false);
-        if (state.folderModalMode === 'rename') clearTempAuth();
+        if (state.folderModalMode === 'rename' || state.folderModalMode === 'rename_file') clearTempAuth();
       };
       document.getElementById('btnCloseFolderModal').addEventListener('click', closeFolderModal);
       document.getElementById('btnCancelFolderModal').addEventListener('click', closeFolderModal);
@@ -3312,20 +3435,71 @@
               title: 'Folder Baru Dibuat',
               showNotifAction: true
             });
-          } else {
-            await apiPost({
+          } else if (state.folderModalMode === 'rename') {
+            const oldName = state.folderModalOldName || 'Folder';
+            const renameRes = await apiPost({
               action: 'renameFolder',
               folderId: state.folderModalTargetId,
               newName: name,
               adminToken: state.adminToken
             });
-            showToast(`Nama folder diubah menjadi "${name}".`, 'success');
+            const resolvedOld = (renameRes && renameRes.oldName) ? renameRes.oldName : oldName;
+            const resolvedNew = (renameRes && renameRes.newName) ? renameRes.newName : name;
+
+            pushActivityNotification({
+              id: (renameRes && renameRes.notification && renameRes.notification.id) || undefined,
+              type: 'rename_folder',
+              title: 'Nama Folder Diubah',
+              message: `Folder "${resolvedOld}" diganti menjadi "${resolvedNew}".`,
+              oldName: resolvedOld,
+              newName: resolvedNew,
+              folderId: state.folderModalTargetId || state.currentFolderId,
+              folderName: resolvedNew,
+              count: 1,
+              createdAt: (renameRes && renameRes.notification && renameRes.notification.createdAt) || new Date().toISOString()
+            }, state.isDemo);
+
+            showToast(`Folder "${resolvedOld}" diganti menjadi "${resolvedNew}".`, 'success', {
+              title: 'Nama Folder Diubah',
+              showNotifAction: true
+            });
+            clearTempAuth();
+          } else if (state.folderModalMode === 'rename_file') {
+            const oldName = state.folderModalOldName || 'File';
+            const renameRes = await apiPost({
+              action: 'renameFile',
+              fileId: state.folderModalTargetId,
+              newName: name,
+              adminToken: state.adminToken
+            });
+            const resolvedOld = (renameRes && renameRes.oldName) ? renameRes.oldName : oldName;
+            const resolvedNew = (renameRes && renameRes.newName) ? renameRes.newName : name;
+            const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
+            const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+
+            pushActivityNotification({
+              id: (renameRes && renameRes.notification && renameRes.notification.id) || undefined,
+              type: 'rename_file',
+              title: 'Nama File Diubah',
+              message: `File "${resolvedOld}" diganti menjadi "${resolvedNew}".`,
+              oldName: resolvedOld,
+              newName: resolvedNew,
+              folderId: state.currentFolderId,
+              folderName: currFolderName,
+              count: 1,
+              createdAt: (renameRes && renameRes.notification && renameRes.notification.createdAt) || new Date().toISOString()
+            }, state.isDemo);
+
+            showToast(`File "${resolvedOld}" diganti menjadi "${resolvedNew}".`, 'success', {
+              title: 'Nama File Diubah',
+              showNotifAction: true
+            });
             clearTempAuth();
           }
           showElement('folderModal', false);
           await loadFolder(state.currentFolderId);
         } catch (err) {
-          showToast(err.message || 'Gagal menyimpan folder.', 'error');
+          showToast(err.message || 'Gagal menyimpan perubahan nama.', 'error');
         } finally {
           btn.disabled = false;
           btn.textContent = 'Simpan';
