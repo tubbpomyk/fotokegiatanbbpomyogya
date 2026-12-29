@@ -165,6 +165,14 @@
     .toast-progress-bar {
       animation: toastShrinkBar var(--toast-duration, 4200ms) linear forwards;
     }
+
+    @keyframes modalPopIn {
+      0% { opacity: 0; transform: translateY(14px) scale(0.95); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-pop-in {
+      animation: modalPopIn 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -875,6 +883,78 @@
       </button>
     </div>
   </aside>
+
+  <!-- MODAL: POPUP INFORMASI, PERINGATAN & KONFIRMASI UPLOAD PROFESIONAL -->
+  <div id="appInfoModal" class="hidden fixed inset-0 z-[55] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="appInfoTitle">
+    <div id="appInfoCard" class="bg-white rounded-3xl shadow-2xl shadow-slate-900/20 max-w-md w-full overflow-hidden border border-slate-200/90 modal-pop-in">
+      <!-- Top Gradient Accent Bar -->
+      <div id="appInfoAccentBar" class="h-1.5 w-full bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-500"></div>
+
+      <div class="p-5 sm:p-6 space-y-4">
+        <!-- Header -->
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-start gap-3.5 min-w-0">
+            <div class="relative shrink-0">
+              <span id="appInfoIconGlow" class="absolute inset-0 rounded-2xl bg-blue-500/20 blur-sm"></span>
+              <div id="appInfoIconBox" class="relative w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md">
+                <i id="appInfoIcon" data-lucide="upload-cloud" class="w-6 h-6"></i>
+              </div>
+            </div>
+            <div class="min-w-0 pt-0.5">
+              <span id="appInfoBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                Konfirmasi Upload
+              </span>
+              <h3 id="appInfoTitle" class="text-base font-extrabold text-slate-900 mt-1 leading-snug">Konfirmasi Unggah</h3>
+            </div>
+          </div>
+          <button id="btnCloseAppInfo" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0" title="Tutup">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Message -->
+        <p id="appInfoMessage" class="text-xs sm:text-sm text-slate-600 leading-relaxed break-words"></p>
+
+        <!-- Optional Stats Grid -->
+        <div id="appInfoStats" class="hidden grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
+
+        <!-- Optional Scrollable File / Detail List -->
+        <div id="appInfoListWrap" class="hidden space-y-1.5">
+          <p id="appInfoListLabel" class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Daftar File</p>
+          <div id="appInfoList" class="max-h-36 overflow-y-auto custom-scroll bg-slate-50/90 rounded-xl p-2.5 text-xs text-slate-700 space-y-1.5 border border-slate-200/80"></div>
+        </div>
+
+        <!-- Optional Smart Compression Quick Switch (Khusus Konfirmasi Upload) -->
+        <div id="appInfoCompressWrap" class="hidden rounded-xl bg-blue-50/60 border border-blue-200/70 p-3">
+          <label for="chkAppInfoCompress" class="flex items-start gap-2.5 cursor-pointer">
+            <input id="chkAppInfoCompress" type="checkbox" class="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+            <div class="min-w-0">
+              <span class="block text-xs font-bold text-slate-800">Aktifkan Kompresi Pintar (Opsional)</span>
+              <span class="block text-[11px] text-slate-500 mt-0.5 leading-snug">Hemat ukuran 40%–70% (kualitas 86%, maks 2048px). Tidak dicentang = ukuran asli 100%.</span>
+            </div>
+          </label>
+        </div>
+
+        <!-- Optional Security / Info Callout Note -->
+        <div id="appInfoNote" class="hidden rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2.5 flex items-start gap-2 text-[11px] text-slate-600 leading-relaxed">
+          <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0 mt-0.5"></i>
+          <span id="appInfoNoteText"></span>
+        </div>
+
+        <!-- Footer Buttons -->
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btnAppInfoCancel" type="button"
+            class="px-4 py-2.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+            Batal
+          </button>
+          <button id="btnAppInfoConfirm" type="button"
+            class="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-600 to-indigo-600 text-white hover:from-blue-700 hover:to-indigo-700 shadow-sm transition-all">
+            <span>Lanjutkan</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- POPUP NOTIFIKASI CONTAINER (MENARIK & RESPONSIF DESKTOP/MOBILE) -->
   <div id="toastContainer" class="fixed top-[64px] sm:top-20 left-3 right-3 sm:left-auto sm:right-5 z-[60] space-y-2.5 sm:max-w-sm sm:w-full pointer-events-none"></div>
@@ -2124,11 +2204,23 @@
         const files = res.files || [];
         if (files.length === 0) {
           showElement('downloadPanel', false);
-          showToast(`Folder "${folderName}" tidak memiliki foto untuk diunduh.`, 'warning');
+          showAppInfoDialog({
+            variant: 'warning',
+            badge: 'Folder Kosong',
+            title: `Folder "${folderName}" Tidak Berisi Foto`,
+            message: 'Tidak ditemukan file foto yang dapat diunduh di dalam folder maupun subfoldernya.',
+            confirmText: 'Mengerti'
+          });
           return;
         }
         if (res.truncated) {
-          showToast('Folder berisi sangat banyak foto; maksimal 200 foto pertama dikemas dalam ZIP ini.', 'info');
+          await showAppInfoDialog({
+            variant: 'info',
+            badge: 'Batas Arsip ZIP',
+            title: 'Maksimal 200 Foto per Unduhan ZIP',
+            message: `Folder "${folderName}" memiliki sangat banyak foto. Sistem akan mengemas 200 foto pertama agar proses unduhan tetap cepat dan stabil.`,
+            confirmText: 'Lanjutkan Unduh'
+          });
         }
         await downloadItemsAsZip(files, folderName);
       } catch (err) {
@@ -2340,7 +2432,328 @@
       el.classList.add('animate-text-reveal');
     }
 
-    async function processUploadEntries(entries, isFolderUpload = false) {
+    /* =========================================================================
+     * POPUP INFORMASI, PERINGATAN & KONFIRMASI UPLOAD PROFESIONAL
+     * ========================================================================= */
+    let appInfoModalResolver = null;
+
+    function closeAppInfoDialog(result = false) {
+      showElement('appInfoModal', false);
+      if (typeof appInfoModalResolver === 'function') {
+        const resolve = appInfoModalResolver;
+        appInfoModalResolver = null;
+        resolve(Boolean(result));
+      }
+    }
+
+    function showAppInfoDialog(options = {}) {
+      if (typeof appInfoModalResolver === 'function') {
+        appInfoModalResolver(false);
+        appInfoModalResolver = null;
+      }
+
+      const presets = {
+        upload: {
+          badge: options.badge || 'Konfirmasi Upload Foto',
+          icon: options.icon || 'upload-cloud',
+          accentBar: 'from-blue-600 via-indigo-500 to-cyan-500',
+          iconBg: 'from-blue-600 to-indigo-600',
+          iconGlow: 'bg-blue-500/20',
+          badgeCls: 'bg-blue-50 text-blue-700 border-blue-200',
+          confirmCls: 'from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700'
+        },
+        folder: {
+          badge: options.badge || 'Konfirmasi Unggah Folder',
+          icon: options.icon || 'folder-up',
+          accentBar: 'from-indigo-600 via-violet-500 to-blue-500',
+          iconBg: 'from-indigo-600 to-violet-600',
+          iconGlow: 'bg-indigo-500/20',
+          badgeCls: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+          confirmCls: 'from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700'
+        },
+        success: {
+          badge: options.badge || 'Berhasil',
+          icon: options.icon || 'check-circle-2',
+          accentBar: 'from-emerald-500 via-teal-500 to-cyan-500',
+          iconBg: 'from-emerald-500 to-teal-600',
+          iconGlow: 'bg-emerald-500/20',
+          badgeCls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+          confirmCls: 'from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700'
+        },
+        warning: {
+          badge: options.badge || 'Peringatan',
+          icon: options.icon || 'alert-triangle',
+          accentBar: 'from-amber-500 via-orange-500 to-yellow-500',
+          iconBg: 'from-amber-500 to-orange-500',
+          iconGlow: 'bg-amber-500/20',
+          badgeCls: 'bg-amber-50 text-amber-700 border-amber-200',
+          confirmCls: 'from-amber-600 to-orange-600 hover:from-amber-700 hover:to-orange-700'
+        },
+        error: {
+          badge: options.badge || 'Perhatian',
+          icon: options.icon || 'shield-alert',
+          accentBar: 'from-red-500 via-rose-500 to-pink-500',
+          iconBg: 'from-red-500 to-rose-600',
+          iconGlow: 'bg-red-500/20',
+          badgeCls: 'bg-red-50 text-red-700 border-red-200',
+          confirmCls: 'from-red-600 to-rose-600 hover:from-red-700 hover:to-rose-700'
+        },
+        info: {
+          badge: options.badge || 'Informasi',
+          icon: options.icon || 'sparkles',
+          accentBar: 'from-blue-600 via-sky-500 to-indigo-500',
+          iconBg: 'from-blue-600 to-sky-600',
+          iconGlow: 'bg-sky-500/20',
+          badgeCls: 'bg-sky-50 text-sky-700 border-sky-200',
+          confirmCls: 'from-blue-600 to-sky-600 hover:from-blue-700 hover:to-sky-700'
+        }
+      };
+
+      const cfg = presets[options.variant || 'info'] || presets.info;
+
+      document.getElementById('appInfoAccentBar').className = `h-1.5 w-full bg-gradient-to-r ${cfg.accentBar}`;
+      document.getElementById('appInfoIconGlow').className = `absolute inset-0 rounded-2xl ${cfg.iconGlow} blur-sm`;
+      document.getElementById('appInfoIconBox').className = `relative w-12 h-12 rounded-2xl bg-gradient-to-br ${cfg.iconBg} text-white flex items-center justify-center shadow-md`;
+      document.getElementById('appInfoIconBox').innerHTML = `<i id="appInfoIcon" data-lucide="${cfg.icon}" class="w-6 h-6"></i>`;
+
+      const badgeEl = document.getElementById('appInfoBadge');
+      badgeEl.className = `inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${cfg.badgeCls}`;
+      badgeEl.textContent = cfg.badge;
+
+      document.getElementById('appInfoTitle').textContent = options.title || 'Informasi';
+      document.getElementById('appInfoMessage').textContent = options.message || '';
+
+      // Stats grid
+      const statsEl = document.getElementById('appInfoStats');
+      if (Array.isArray(options.stats) && options.stats.length > 0) {
+        statsEl.className = `grid gap-2 ${options.stats.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`;
+        statsEl.innerHTML = options.stats.map(st => `
+          <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2">
+            <p class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 truncate">${escapeHtml(st.label)}</p>
+            <p class="text-xs sm:text-sm font-extrabold text-slate-900 mt-0.5 truncate" title="${escapeHtml(st.value)}">${escapeHtml(st.value)}</p>
+          </div>
+        `).join('');
+        statsEl.classList.remove('hidden');
+      } else {
+        statsEl.classList.add('hidden');
+        statsEl.innerHTML = '';
+      }
+
+      // Preview list
+      const listWrap = document.getElementById('appInfoListWrap');
+      const listEl = document.getElementById('appInfoList');
+      const listLabel = document.getElementById('appInfoListLabel');
+      if (Array.isArray(options.items) && options.items.length > 0) {
+        listLabel.textContent = options.listLabel || 'Rincian Item';
+        listEl.innerHTML = options.items.map(it => `
+          <div class="flex items-center justify-between gap-2">
+            <span class="truncate font-medium text-slate-700" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</span>
+            ${it.meta ? `<span class="text-[10px] font-semibold text-slate-400 shrink-0">${escapeHtml(it.meta)}</span>` : ''}
+          </div>
+        `).join('');
+        listWrap.classList.remove('hidden');
+      } else {
+        listWrap.classList.add('hidden');
+        listEl.innerHTML = '';
+      }
+
+      // Smart compression sync toggle
+      const compWrap = document.getElementById('appInfoCompressWrap');
+      const compChk = document.getElementById('chkAppInfoCompress');
+      const mainCompChk = document.getElementById('chkOptimizeImage');
+      if (options.showCompressToggle && compChk && mainCompChk) {
+        compChk.checked = mainCompChk.checked;
+        compWrap.classList.remove('hidden');
+      } else {
+        compWrap.classList.add('hidden');
+      }
+
+      // Note callout
+      const noteWrap = document.getElementById('appInfoNote');
+      const noteText = document.getElementById('appInfoNoteText');
+      if (options.note) {
+        noteText.textContent = options.note;
+        noteWrap.classList.remove('hidden');
+      } else {
+        noteWrap.classList.add('hidden');
+        noteText.textContent = '';
+      }
+
+      // Buttons
+      const cancelBtn = document.getElementById('btnAppInfoCancel');
+      const confirmBtn = document.getElementById('btnAppInfoConfirm');
+      if (options.showCancel) {
+        cancelBtn.textContent = options.cancelText || 'Batal';
+        cancelBtn.classList.remove('hidden');
+      } else {
+        cancelBtn.classList.add('hidden');
+      }
+
+      confirmBtn.className = `inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r ${cfg.confirmCls} text-white shadow-sm transition-all`;
+      confirmBtn.textContent = options.confirmText || 'Mengerti';
+
+      showElement('appInfoModal', true);
+      lucide.createIcons();
+
+      return new Promise(resolve => {
+        appInfoModalResolver = resolve;
+      });
+    }
+
+    /**
+     * Pemilih Folder Modern (File System Access API) agar pada Chrome/Edge desktop
+     * tidak memunculkan dialog native "Upload X files to this site?",
+     * lalu langsung menampilkan Popup Konfirmasi Upload profesional kita.
+     */
+    async function pickFolderModern(fallbackInputEl) {
+      if (typeof window.showDirectoryPicker === 'function' && window.isSecureContext) {
+        try {
+          const dirHandle = await window.showDirectoryPicker({ mode: 'read' });
+          showToast(`Memindai isi folder "${dirHandle.name}"...`, 'info', { title: 'Memindai Folder', duration: 2200 });
+
+          const collected = [];
+          async function walkHandle(handle, parentPath) {
+            for await (const [name, child] of handle.entries()) {
+              if (child.kind === 'file') {
+                try {
+                  const file = await child.getFile();
+                  const rel = parentPath ? `${parentPath}/${name}` : name;
+                  collected.push({ file, relativePath: rel });
+                } catch (e) {}
+              } else if (child.kind === 'directory') {
+                const nextPath = parentPath ? `${parentPath}/${name}` : name;
+                await walkHandle(child, nextPath);
+              }
+            }
+          }
+
+          await walkHandle(dirHandle, dirHandle.name);
+          if (collected.length === 0) {
+            await showAppInfoDialog({
+              variant: 'warning',
+              badge: 'Folder Kosong',
+              title: `Folder "${dirHandle.name}" Kosong`,
+              message: 'Tidak ditemukan file foto di dalam folder yang Anda pilih.',
+              confirmText: 'Tutup'
+            });
+            return;
+          }
+
+          await confirmAndUploadEntries(collected, true, dirHandle.name);
+          return;
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          // Jika diblokir iframe/browser, lanjutkan fallback ke input webkitdirectory
+        }
+      }
+      if (fallbackInputEl) fallbackInputEl.click();
+    }
+
+    /**
+     * Menampilkan Popup Konfirmasi Upload Foto / Folder yang menarik & informatif
+     * sebelum proses upload dijalankan.
+     */
+    async function confirmAndUploadEntries(entries, isFolderUpload = false, explicitFolderName = '') {
+      if (state.isUploading) {
+        await showAppInfoDialog({
+          variant: 'warning',
+          badge: 'Upload Berjalan',
+          title: 'Proses Upload Masih Aktif',
+          message: 'Harap tunggu hingga proses unggahan yang sedang berjalan selesai sebelum memulai unggahan baru.',
+          confirmText: 'Mengerti'
+        });
+        return;
+      }
+
+      const normalized = Array.from(entries || []).map(item => {
+        if (item instanceof File) {
+          return { file: item, relativePath: item.webkitRelativePath || item.name };
+        }
+        return item;
+      });
+
+      const validItems = normalized.filter(it => it && it.file && isSafeClientImageFile(it.file));
+      const skippedCount = normalized.length - validItems.length;
+
+      if (validItems.length === 0) {
+        await showAppInfoDialog({
+          variant: 'warning',
+          badge: 'Format Tidak Valid',
+          title: 'Tidak Ada Foto Valid untuk Diunggah',
+          message: 'Semua file yang dipilih bukan format foto yang diizinkan atau ukurannya melebihi batas maksimal 20 MB per file.',
+          note: 'Format yang didukung: JPG, JPEG, PNG, WebP, GIF, BMP, HEIC, HEIF, AVIF (file SVG diblokir demi keamanan).',
+          confirmText: 'Mengerti'
+        });
+        return;
+      }
+
+      const totalBytes = validItems.reduce((sum, it) => sum + (it.file.size || 0), 0);
+      const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
+      const destFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+
+      let detectedFolderName = explicitFolderName;
+      if (!detectedFolderName && isFolderUpload && validItems[0] && validItems[0].relativePath) {
+        const firstSeg = validItems[0].relativePath.split('/').filter(Boolean)[0];
+        if (firstSeg) detectedFolderName = firstSeg;
+      }
+
+      const previewSlice = validItems.slice(0, 6).map(it => ({
+        name: isFolderUpload ? (it.relativePath || it.file.name) : it.file.name,
+        meta: formatBytes(it.file.size)
+      }));
+      if (validItems.length > 6) {
+        previewSlice.push({
+          name: `... dan ${validItems.length - 6} foto lainnya`,
+          meta: ''
+        });
+      }
+
+      const title = isFolderUpload
+        ? `Unggah ${validItems.length} Foto dari Folder?`
+        : `Upload ${validItems.length} Foto ke Galeri?`;
+
+      const message = isFolderUpload
+        ? `Seluruh foto dari folder "${detectedFolderName || 'Terpilih'}" akan diunggah dengan struktur subfolder tetap terjaga ke "${destFolderName}".`
+        : `Sebanyak ${validItems.length} foto siap diunggah secara aman ke folder "${destFolderName}".`;
+
+      const stats = [
+        { label: 'Foto Valid', value: `${validItems.length} file` },
+        { label: 'Total Ukuran', value: formatBytes(totalBytes) },
+        { label: 'Tujuan', value: destFolderName }
+      ];
+
+      const note = skippedCount > 0
+        ? `${skippedCount} file non-gambar / SVG / >20 MB otomatis dilewati demi keamanan. Validasi Magic Bytes aktif.`
+        : 'Validasi keamanan Magic Bytes aktif. Hanya unggah foto dokumentasi kegiatan resmi Balai.';
+
+      const confirmed = await showAppInfoDialog({
+        variant: isFolderUpload ? 'folder' : 'upload',
+        badge: isFolderUpload ? 'Konfirmasi Unggah Folder' : 'Konfirmasi Upload Foto',
+        title,
+        message,
+        stats,
+        items: previewSlice,
+        listLabel: isFolderUpload ? `Pratinjau Isi Folder (${validItems.length} Foto)` : `Daftar Foto (${validItems.length} File)`,
+        showCompressToggle: true,
+        note,
+        showCancel: true,
+        cancelText: 'Batal',
+        confirmText: `Mulai Upload (${validItems.length})`
+      });
+
+      if (!confirmed) return;
+
+      // Sinkronkan pilihan Kompresi Pintar dari popup ke checkbox utama
+      const compChk = document.getElementById('chkAppInfoCompress');
+      const mainCompChk = document.getElementById('chkOptimizeImage');
+      if (compChk && mainCompChk) {
+        mainCompChk.checked = compChk.checked;
+      }
+
+      await processUploadEntries(validItems, isFolderUpload, true);
+    }
+
+    async function processUploadEntries(entries, isFolderUpload = false, alreadyValidated = false) {
       if (state.isUploading) {
         showToast('Proses unggah sebelumnya masih berjalan.', 'warning');
         return;
@@ -2361,7 +2774,7 @@
       }
 
       const skipped = normalized.length - validItems.length;
-      if (skipped > 0) {
+      if (skipped > 0 && !alreadyValidated) {
         showToast(`${skipped} file non-gambar/SVG/terlalu besar dilewati demi keamanan.`, 'info');
       }
 
@@ -2562,6 +2975,28 @@
       }
 
       await loadFolder(state.currentFolderId);
+
+      // Tampilkan popup ringkasan profesional untuk unggah folder, banyak foto, atau jika ada file gagal
+      if (failCount > 0 || isFolderUpload || validItems.length >= 3) {
+        const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
+        const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+        showAppInfoDialog({
+          variant: failCount === 0 ? 'success' : (successCount > 0 ? 'warning' : 'error'),
+          badge: failCount === 0 ? 'Unggahan Selesai' : 'Ringkasan Unggahan',
+          title: failCount === 0
+            ? `${successCount} Foto Berhasil Diunggah!`
+            : `Upload Selesai (${successCount} Berhasil, ${failCount} Gagal)`,
+          message: failCount === 0
+            ? `Seluruh dokumentasi berhasil tersimpan aman di folder "${currFolderName}" dan notifikasi aktivitas telah dicatat.`
+            : `Sebagian file tidak dapat diunggah ke "${currFolderName}". Periksa koneksi internet atau ukuran/format file lalu coba lagi.`,
+          stats: [
+            { label: 'Berhasil', value: `${successCount} foto` },
+            { label: 'Gagal', value: `${failCount} foto` },
+            { label: 'Lokasi', value: currFolderName }
+          ],
+          confirmText: 'Selesai'
+        });
+      }
       setTimeout(() => {
         if (!state.isUploading) panel.classList.add('hidden');
       }, 4200);
@@ -3152,6 +3587,14 @@
         loadNotifications(false);
       });
 
+      // Popup Informasi & Konfirmasi Upload Events
+      document.getElementById('btnCloseAppInfo').addEventListener('click', () => closeAppInfoDialog(false));
+      document.getElementById('btnAppInfoCancel').addEventListener('click', () => closeAppInfoDialog(false));
+      document.getElementById('btnAppInfoConfirm').addEventListener('click', () => closeAppInfoDialog(true));
+      document.getElementById('appInfoModal').addEventListener('click', (e) => {
+        if (e.target.id === 'appInfoModal') closeAppInfoDialog(false);
+      });
+
       // Notification Panel Events (Desktop kanan & Mobile bottom sheet)
       document.getElementById('btnNotifications').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3278,12 +3721,35 @@
           const res = await fetch(`${url}?${qs}`, { method: 'GET', redirect: 'follow' });
           const data = await res.json();
           if (data.ok) {
-            showToast(`Terhubung Aman! Root: ${data.rootFolder ? data.rootFolder.name : 'OK'}`, 'success');
+            showAppInfoDialog({
+              variant: 'success',
+              badge: 'Koneksi API Aktif',
+              title: 'Terhubung Aman ke Google Drive!',
+              message: `Server Google Apps Script merespons normal dan siap digunakan untuk mengelola galeri.`,
+              stats: [
+                { label: 'Folder Utama', value: data.rootFolder ? data.rootFolder.name : 'OK' },
+                { label: 'Keamanan', value: 'SHA-256 & Magic Bytes' }
+              ],
+              confirmText: 'Tutup'
+            });
           } else {
-            showToast(data.error || 'Respon server tidak valid.', 'error');
+            showAppInfoDialog({
+              variant: 'error',
+              badge: 'Koneksi Ditolak',
+              title: 'Gagal Memverifikasi API',
+              message: data.error || 'Respon server tidak valid.',
+              note: 'Pastikan API Key (APP_KEY) cocok dengan yang tersimpan di backend Code.gs.',
+              confirmText: 'Tutup'
+            });
           }
         } catch (err) {
-          showToast('Gagal terhubung. Pastikan URL Deploy benar, akses "Anyone", dan API Key cocok.', 'error');
+          showAppInfoDialog({
+            variant: 'error',
+            badge: 'Koneksi Gagal',
+            title: 'Tidak Dapat Menghubungi Apps Script',
+            message: 'Pastikan URL Web App (/exec) benar, Deployment sudah disetel ke "Anyone", dan API Key cocok.',
+            confirmText: 'Mengerti'
+          });
         }
       });
 
@@ -3541,18 +4007,18 @@
       const inputFolder = document.getElementById('inputFolderUpload');
       document.getElementById('btnUploadPhotos').addEventListener('click', () => inputMultiple.click());
       document.getElementById('btnEmptyUpload').addEventListener('click', () => inputMultiple.click());
-      document.getElementById('btnUploadFolder').addEventListener('click', () => inputFolder.click());
+      document.getElementById('btnUploadFolder').addEventListener('click', () => pickFolderModern(inputFolder));
 
       inputMultiple.addEventListener('change', (e) => {
         if (e.target.files && e.target.files.length > 0) {
-          processUploadEntries(e.target.files, false);
+          confirmAndUploadEntries(Array.from(e.target.files), false);
           e.target.value = '';
         }
       });
 
       inputFolder.addEventListener('change', (e) => {
         if (e.target.files && e.target.files.length > 0) {
-          processUploadEntries(e.target.files, true);
+          confirmAndUploadEntries(Array.from(e.target.files), true);
           e.target.value = '';
         }
       });
@@ -3577,7 +4043,7 @@
         if (!e.dataTransfer) return;
         const extracted = await extractDroppedItems(e.dataTransfer);
         if (extracted.items.length > 0) {
-          processUploadEntries(extracted.items, extracted.isFolderUpload);
+          confirmAndUploadEntries(extracted.items, extracted.isFolderUpload);
         }
       });
 
@@ -3762,6 +4228,10 @@
       });
 
       document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !document.getElementById('appInfoModal').classList.contains('hidden')) {
+          closeAppInfoDialog(false);
+          return;
+        }
         if (e.key === 'Escape' && state.notifPanelOpen) {
           toggleNotificationPanel(false);
           return;
