@@ -378,6 +378,7 @@
             <div class="flex items-center gap-2 flex-wrap">
               <h2 id="uploadPanelTitle" class="text-sm sm:text-base font-bold text-slate-900 truncate">Menyiapkan unggahan...</h2>
               <span id="uploadModePill" class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">Upload</span>
+              <span id="uploadEnginePill" class="hidden px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">Turbo Drive</span>
             </div>
             <p id="uploadAnimatedStatus" class="text-xs text-slate-500 mt-0.5 truncate animate-text-reveal">
               Memindai file &amp; memvalidasi keamanan gambar...
@@ -385,12 +386,18 @@
           </div>
         </div>
 
-        <!-- Live Percentage Badge -->
+        <!-- Live Percentage Badge + Tombol Batal Upload -->
         <div class="flex items-center gap-3 shrink-0 self-end sm:self-center">
           <div class="text-right">
             <div id="uploadPercentBig" class="text-2xl font-extrabold text-blue-600 tabular-nums leading-none">0%</div>
             <div id="uploadSummaryText" class="text-[11px] font-semibold text-slate-500 mt-1 tabular-nums">0 / 0 file</div>
           </div>
+          <button id="btnCancelUpload" type="button"
+            class="hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-red-50 hover:bg-red-600 text-red-700 hover:text-white text-xs font-bold shadow-xs transition-all cursor-pointer active:scale-95"
+            title="Batalkan proses unggah yang sedang berjalan">
+            <i data-lucide="x-circle" class="w-4 h-4"></i>
+            <span>Batalkan</span>
+          </button>
         </div>
       </div>
 
@@ -398,14 +405,18 @@
       <div class="space-y-1.5">
         <div class="w-full h-3 rounded-full bg-slate-100 overflow-hidden p-0.5 border border-slate-200/70">
           <div id="uploadOverallBar"
-            class="h-full rounded-full bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-500 progress-striped transition-all duration-300 ease-out"
+            class="h-full rounded-full bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-500 progress-striped transition-all duration-200 ease-out"
             style="width: 0%"></div>
         </div>
-        <div class="flex items-center justify-between text-[11px] text-slate-500">
-          <span id="uploadCurrentFileLabel" class="truncate max-w-[70%] font-medium text-slate-600">Menunggu antrean...</span>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+          <div class="flex items-center gap-2 min-w-0 max-w-full sm:max-w-[65%]">
+            <span id="uploadCurrentFileLabel" class="truncate font-medium text-slate-600">Menunggu antrean...</span>
+            <span id="uploadSpeedLabel" class="hidden shrink-0 px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700 font-semibold tabular-nums"></span>
+          </div>
           <div class="flex items-center gap-2.5 shrink-0 font-semibold">
             <span class="text-emerald-600"><span id="uploadSuccessCount">0</span> berhasil</span>
             <span id="uploadFailWrap" class="hidden text-red-600"><span id="uploadFailCount">0</span> gagal</span>
+            <span id="uploadCancelledWrap" class="hidden text-amber-600"><span id="uploadCancelledCount">0</span> dibatalkan</span>
           </div>
         </div>
       </div>
@@ -1018,6 +1029,9 @@
       folderModalOldName: '',
       pendingDeleteItems: [],
       isUploading: false,
+      uploadCancelled: false,
+      activeUploadXhrs: new Set(),
+      activeUploadControllers: new Set(),
       isDownloading: false,
       // Notification State
       notifications: [],
@@ -1276,23 +1290,36 @@
       return data;
     }
 
-    async function apiPost(payload, customUrl = null) {
+    async function apiPost(payload, customUrl = null, signal = null) {
       const targetUrl = customUrl || state.apiUrl;
-      if (state.isDemo && !customUrl) return demoApiHandler('POST', payload);
+      if (state.isDemo && !customUrl) {
+        if (signal && signal.aborted) {
+          const abErr = new Error('Unggahan dibatalkan.');
+          abErr.name = 'AbortError';
+          throw abErr;
+        }
+        return demoApiHandler('POST', payload);
+      }
       const bodyObj = {
         ...payload,
         appKey: payload.appKey || state.appKey,
         clientId: state.clientId
       };
-      const res = await fetch(targetUrl, {
+      const fetchOpts = {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(bodyObj),
         redirect: 'follow'
-      });
+      };
+      if (signal) fetchOpts.signal = signal;
+      const res = await fetch(targetUrl, fetchOpts);
       if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal mengirim permintaan ke Apps Script.`);
       const data = await res.json();
-      if (!data.ok) throw new Error(data.error || 'Operasi gagal diproses oleh server.');
+      if (!data.ok) {
+        const err = new Error(data.error || 'Operasi gagal diproses oleh server.');
+        if (data.fallback) err.fallback = true;
+        throw err;
+      }
       return data;
     }
 
@@ -1410,6 +1437,43 @@
           currId = existing.id;
         }
         return { ok: true, folderId: currId };
+      }
+
+      if (action === 'ensureFolderPathsBatch') {
+        const pathMap = {};
+        const paths = Array.isArray(payload.paths) ? payload.paths : [];
+        for (const p of paths) {
+          const segs = String(p || '').split('/').map(s => s.trim()).filter(Boolean);
+          if (segs.length === 0) continue;
+          const ensured = await demoApiHandler('POST', {
+            action: 'ensureFolderPath',
+            parentId: payload.parentId || ROOT_FOLDER_ID,
+            pathSegments: segs
+          });
+          pathMap[segs.join('/')] = ensured.folderId;
+        }
+        return { ok: true, pathMap };
+      }
+
+      if (action === 'uploadFilesBatch') {
+        const items = Array.isArray(payload.files) ? payload.files : [];
+        const results = [];
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          try {
+            const single = await demoApiHandler('POST', {
+              action: 'uploadFile',
+              folderId: it.folderId || payload.folderId || ROOT_FOLDER_ID,
+              fileName: it.fileName,
+              mimeType: it.mimeType,
+              base64Data: it.base64Data
+            });
+            results.push({ index: i, ok: true, file: single.file });
+          } catch (err) {
+            results.push({ index: i, ok: false, error: err.message });
+          }
+        }
+        return { ok: true, results };
       }
 
       if (action === 'uploadFile') {
@@ -2753,6 +2817,174 @@
       await processUploadEntries(validItems, isFolderUpload, true);
     }
 
+    const UPLOAD_ROW_SVGS = {
+      wait: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+      spin: '<svg class="w-3.5 h-3.5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+      ok: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+      fail: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>',
+      cancel: '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>'
+    };
+
+    function isUploadAbortError(err) {
+      return !!(err && (err.name === 'AbortError' || err.isAborted));
+    }
+
+    function cancelActiveUpload() {
+      if (!state.isUploading || state.uploadCancelled) return;
+      state.uploadCancelled = true;
+      const btnCancel = document.getElementById('btnCancelUpload');
+      if (btnCancel) {
+        btnCancel.disabled = true;
+        btnCancel.classList.add('opacity-60', 'cursor-not-allowed');
+        btnCancel.innerHTML = `${UPLOAD_ROW_SVGS.spin}<span>Membatalkan...</span>`;
+      }
+      setUploadAnimatedStatus('Membatalkan proses unggah dan menghentikan transfer aktif...');
+
+      state.activeUploadXhrs.forEach(xhr => {
+        try { xhr.abort(); } catch (e) {}
+      });
+      state.activeUploadXhrs.clear();
+
+      state.activeUploadControllers.forEach(ctrl => {
+        try { ctrl.abort(); } catch (e) {}
+      });
+      state.activeUploadControllers.clear();
+    }
+
+    function formatSpeedAndEta(bytesUploaded, totalBytes, startedAt) {
+      const elapsedSec = Math.max(0.25, (Date.now() - startedAt) / 1000);
+      const bps = bytesUploaded / elapsedSec;
+      const speedText = bps >= 1024 * 1024
+        ? `${(bps / (1024 * 1024)).toFixed(1)} MB/s`
+        : `${Math.max(1, Math.round(bps / 1024))} KB/s`;
+      const remainingBytes = Math.max(0, totalBytes - bytesUploaded);
+      const etaSec = bps > 0 ? Math.ceil(remainingBytes / bps) : 0;
+      let etaText = '';
+      if (etaSec > 0 && remainingBytes > 0) {
+        etaText = etaSec >= 60
+          ? ` • ~${Math.floor(etaSec / 60)}m ${etaSec % 60}d`
+          : ` • ~${etaSec}d`;
+      }
+      return speedText + etaText;
+    }
+
+    async function checkClientMagicBytes(blob) {
+      try {
+        const buf = await blob.slice(0, 16).arrayBuffer();
+        const b = new Uint8Array(buf);
+        if (b.length < 4) return false;
+        // JPEG: FF D8 FF
+        if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) return true;
+        // PNG: 89 50 4E 47
+        if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) return true;
+        // GIF: 47 49 46 38
+        if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) return true;
+        // WebP: RIFF....WEBP
+        if (b.length >= 12 && b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+            b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return true;
+        // BMP: 42 4D
+        if (b[0] === 0x42 && b[1] === 0x4D) return true;
+        // HEIC/HEIF/AVIF: ....ftyp
+        if (b.length >= 8 && b[4] === 0x66 && b[5] === 0x74 && b[6] === 0x79 && b[7] === 0x70) return true;
+        return false;
+      } catch (e) {
+        return true;
+      }
+    }
+
+    async function prepareBinaryForDirectUpload(file, optimize) {
+      const defaultMime = file.type || 'image/jpeg';
+      if (!optimize || /gif/i.test(defaultMime) || file.size < 500 * 1024) {
+        return { blob: file, fileName: file.name, mimeType: defaultMime };
+      }
+
+      return new Promise((resolve) => {
+        const objUrl = URL.createObjectURL(file);
+        const img = new Image();
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          resolve({ blob: file, fileName: file.name, mimeType: defaultMime });
+        };
+        img.onload = () => {
+          URL.revokeObjectURL(objUrl);
+          const MAX_DIM = 2200;
+          let { width, height } = img;
+          if (width > MAX_DIM || height > MAX_DIM) {
+            const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
+            width = Math.round(width * ratio);
+            height = Math.round(height * ratio);
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+          canvas.toBlob((outBlob) => {
+            if (!outBlob || outBlob.size >= file.size) {
+              resolve({ blob: file, fileName: file.name, mimeType: defaultMime });
+            } else {
+              const outName = file.name.replace(/\.(png|bmp|heic|heif)$/i, '.jpg');
+              resolve({ blob: outBlob, fileName: outName, mimeType: 'image/jpeg' });
+            }
+          }, 'image/jpeg', 0.86);
+        };
+        img.src = objUrl;
+      });
+    }
+
+    function uploadBinaryDirectXhr(uploadUrl, blob, mimeType, onProgress) {
+      return new Promise((resolve, reject) => {
+        if (state.uploadCancelled) {
+          const abErr = new Error('Unggahan dibatalkan.');
+          abErr.name = 'AbortError';
+          abErr.isAborted = true;
+          return reject(abErr);
+        }
+
+        const xhr = new XMLHttpRequest();
+        state.activeUploadXhrs.add(xhr);
+
+        xhr.open('PUT', uploadUrl, true);
+        xhr.setRequestHeader('Content-Type', mimeType || 'image/jpeg');
+
+        xhr.upload.onprogress = (evt) => {
+          if (evt.lengthComputable && typeof onProgress === 'function') {
+            onProgress(evt.loaded, evt.total);
+          }
+        };
+
+        xhr.onload = () => {
+          state.activeUploadXhrs.delete(xhr);
+          if (xhr.status >= 200 && xhr.status < 300) {
+            let parsed = null;
+            try { parsed = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+            resolve(parsed || { ok: true });
+          } else {
+            const err = new Error(`Upload Drive gagal (HTTP ${xhr.status}).`);
+            err.httpStatus = xhr.status;
+            reject(err);
+          }
+        };
+
+        xhr.onerror = () => {
+          state.activeUploadXhrs.delete(xhr);
+          const err = new Error('Koneksi Direct Drive terblokir/terputus.');
+          err.isNetworkOrCors = true;
+          reject(err);
+        };
+
+        xhr.onabort = () => {
+          state.activeUploadXhrs.delete(xhr);
+          const abErr = new Error('Unggahan dibatalkan.');
+          abErr.name = 'AbortError';
+          abErr.isAborted = true;
+          reject(abErr);
+        };
+
+        xhr.send(blob);
+      });
+    }
+
     async function processUploadEntries(entries, isFolderUpload = false, alreadyValidated = false) {
       if (state.isUploading) {
         showToast('Proses unggah sebelumnya masih berjalan.', 'warning');
@@ -2779,6 +3011,10 @@
       }
 
       state.isUploading = true;
+      state.uploadCancelled = false;
+      state.activeUploadXhrs.clear();
+      state.activeUploadControllers.clear();
+
       const panel = document.getElementById('uploadPanel');
       const queueList = document.getElementById('uploadQueueList');
       const bar = document.getElementById('uploadOverallBar');
@@ -2786,158 +3022,570 @@
       const pctBig = document.getElementById('uploadPercentBig');
       const title = document.getElementById('uploadPanelTitle');
       const modePill = document.getElementById('uploadModePill');
+      const enginePill = document.getElementById('uploadEnginePill');
+      const btnCancel = document.getElementById('btnCancelUpload');
       const currentFileLabel = document.getElementById('uploadCurrentFileLabel');
+      const speedLabel = document.getElementById('uploadSpeedLabel');
       const successEl = document.getElementById('uploadSuccessCount');
       const failEl = document.getElementById('uploadFailCount');
       const failWrap = document.getElementById('uploadFailWrap');
+      const cancelledEl = document.getElementById('uploadCancelledCount');
+      const cancelledWrap = document.getElementById('uploadCancelledWrap');
       const iconBox = document.getElementById('uploadIconBox');
       const pulseRing = document.getElementById('uploadPulseRing');
 
       panel.classList.remove('hidden');
       queueList.innerHTML = '';
-      bar.style.width = '2%';
+      bar.style.width = '1%';
+      bar.className = 'h-full rounded-full bg-gradient-to-r from-blue-600 via-indigo-500 to-cyan-500 progress-striped transition-all duration-200 ease-out';
       pctBig.textContent = '1%';
       pctBig.className = 'text-2xl font-extrabold text-blue-600 tabular-nums leading-none';
       summary.textContent = `0 / ${validItems.length} file`;
       successEl.textContent = '0';
       failEl.textContent = '0';
       failWrap.classList.add('hidden');
+      cancelledEl.textContent = '0';
+      cancelledWrap.classList.add('hidden');
+      speedLabel.textContent = '';
+      speedLabel.classList.add('hidden');
       iconBox.className = 'relative w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-md animate-float';
       pulseRing.classList.remove('hidden');
 
+      btnCancel.classList.remove('hidden', 'opacity-60', 'cursor-not-allowed');
+      btnCancel.disabled = false;
+      btnCancel.innerHTML = `${UPLOAD_ROW_SVGS.fail}<span>Batalkan</span>`;
+
       modePill.textContent = isFolderUpload ? 'Unggah Folder' : 'Unggah Foto';
+      enginePill.classList.remove('hidden');
+      if (state.isDemo) {
+        enginePill.textContent = 'Mode Simulasi';
+        enginePill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200';
+      } else {
+        enginePill.textContent = 'Turbo Direct Drive';
+        enginePill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200';
+      }
+
       title.textContent = isFolderUpload
         ? `Mengunggah Folder (${validItems.length} foto)`
         : `Mengunggah ${validItems.length} Foto`;
-      setUploadAnimatedStatus(isFolderUpload ? 'Menyiapkan struktur subfolder di Google Drive...' : 'Mengompresi & memvalidasi keamanan gambar...');
-      lucide.createIcons();
+      setUploadAnimatedStatus(isFolderUpload ? 'Menyiapkan seluruh struktur subfolder secara instan...' : 'Menghubungkan jalur upload cepat ke Google Drive...');
 
       const optimize = document.getElementById('chkOptimizeImage').checked;
       let doneCount = 0;
       let successCount = 0;
       let failCount = 0;
+      let cancelledCount = 0;
       const folderCache = {};
+      const itemStatus = new Array(validItems.length).fill('pending'); // pending | uploading | done | fail | cancelled
+      const itemBytesTotal = validItems.map(it => Math.max(1, it.file.size || 1));
+      const itemBytesLoaded = new Array(validItems.length).fill(0);
+      const totalBytesAll = itemBytesTotal.reduce((a, b) => a + b, 0);
+      const uploadStartedAt = Date.now();
+      let lastUiTick = 0;
 
+      // Render daftar antrean sekaligus dengan DocumentFragment (super cepat untuk 100+ file)
+      const frag = document.createDocumentFragment();
       const rowEls = validItems.map((it) => {
         const displayPath = isFolderUpload && it.relativePath ? it.relativePath : it.file.name;
         const row = document.createElement('div');
         row.className = 'py-2 flex items-center justify-between gap-2';
         row.innerHTML = `
           <div class="flex items-center gap-2 min-w-0">
-            <span class="row-icon text-slate-400 shrink-0"><i data-lucide="clock" class="w-3.5 h-3.5"></i></span>
+            <span class="row-icon text-slate-400 shrink-0">${UPLOAD_ROW_SVGS.wait}</span>
             <span class="truncate text-slate-700 font-medium">${escapeHtml(displayPath)}</span>
           </div>
           <span class="status-badge text-[11px] font-semibold text-slate-400 shrink-0">Menunggu</span>
         `;
-        queueList.appendChild(row);
+        frag.appendChild(row);
         return row;
       });
-      lucide.createIcons();
+      queueList.appendChild(frag);
 
-      if (isFolderUpload) {
-        const uniquePaths = new Set();
+      function updateRowState(idx, mode, label, tooltip = '') {
+        const row = rowEls[idx];
+        if (!row) return;
+        const badge = row.querySelector('.status-badge');
+        const iconSpan = row.querySelector('.row-icon');
+        if (mode === 'uploading') {
+          badge.className = 'status-badge text-[11px] font-semibold text-blue-600 shrink-0 tabular-nums';
+          badge.textContent = label || 'Mengunggah...';
+          iconSpan.className = 'row-icon text-blue-600 shrink-0';
+          iconSpan.innerHTML = UPLOAD_ROW_SVGS.spin;
+        } else if (mode === 'done') {
+          badge.className = 'status-badge text-[11px] font-semibold text-emerald-600 shrink-0';
+          badge.textContent = label || 'Berhasil';
+          iconSpan.className = 'row-icon text-emerald-600 shrink-0';
+          iconSpan.innerHTML = UPLOAD_ROW_SVGS.ok;
+        } else if (mode === 'fail') {
+          badge.className = 'status-badge text-[11px] font-semibold text-red-600 shrink-0';
+          badge.textContent = label || 'Gagal';
+          if (tooltip) badge.title = tooltip;
+          iconSpan.className = 'row-icon text-red-600 shrink-0';
+          iconSpan.innerHTML = UPLOAD_ROW_SVGS.fail;
+        } else if (mode === 'cancelled') {
+          badge.className = 'status-badge text-[11px] font-semibold text-amber-600 shrink-0';
+          badge.textContent = label || 'Dibatalkan';
+          iconSpan.className = 'row-icon text-amber-500 shrink-0';
+          iconSpan.innerHTML = UPLOAD_ROW_SVGS.cancel;
+        }
+      }
+
+      function refreshProgressBar(force = false) {
+        const now = Date.now();
+        if (!force && now - lastUiTick < 80) return;
+        lastUiTick = now;
+
+        const loadedSum = itemBytesLoaded.reduce((a, b) => a + b, 0);
+        const byteRatio = totalBytesAll > 0 ? Math.min(1, loadedSum / totalBytesAll) : 0;
+        const countRatio = validItems.length > 0 ? (doneCount / validItems.length) : 0;
+        const combinedPct = Math.max(1, Math.min(100, Math.round(Math.max(byteRatio, countRatio) * 100)));
+
+        bar.style.width = combinedPct + '%';
+        pctBig.textContent = combinedPct + '%';
+        summary.textContent = `${doneCount} / ${validItems.length} file`;
+        successEl.textContent = String(successCount);
+        if (failCount > 0) {
+          failEl.textContent = String(failCount);
+          failWrap.classList.remove('hidden');
+        }
+        if (cancelledCount > 0) {
+          cancelledEl.textContent = String(cancelledCount);
+          cancelledWrap.classList.remove('hidden');
+        }
+        if (loadedSum > 0 && !state.uploadCancelled) {
+          speedLabel.textContent = formatSpeedAndEta(loadedSum, totalBytesAll, uploadStartedAt);
+          speedLabel.classList.remove('hidden');
+        }
+      }
+
+      function getTargetFolderForItem(it) {
+        let targetFolderId = state.currentFolderId;
+        let pathSegments = [];
+        if (isFolderUpload && it.relativePath) {
+          const parts = it.relativePath.split('/').filter(Boolean);
+          parts.pop();
+          const key = parts.join('/');
+          if (key && folderCache[key]) {
+            targetFolderId = folderCache[key];
+          } else {
+            pathSegments = parts;
+          }
+        }
+        return { targetFolderId, pathSegments };
+      }
+
+      // TAHAP 1: Buat seluruh struktur subfolder dalam 1 panggilan HTTP (1-Shot Batch)
+      if (isFolderUpload && !state.uploadCancelled) {
+        const uniquePaths = [];
+        const seenPath = new Set();
         validItems.forEach(it => {
           const rel = it.relativePath || '';
           const parts = rel.split('/').filter(Boolean);
           parts.pop();
-          if (parts.length > 0) uniquePaths.add(parts.join('/'));
+          if (parts.length > 0) {
+            const key = parts.join('/');
+            if (!seenPath.has(key)) {
+              seenPath.add(key);
+              uniquePaths.push(key);
+            }
+          }
         });
 
-        let folderIdx = 0;
-        for (const p of uniquePaths) {
-          folderIdx++;
-          currentFileLabel.textContent = `Membuat folder: ${p}`;
-          setUploadAnimatedStatus(`Menyiapkan folder (${folderIdx}/${uniquePaths.size}): ${p}`);
+        if (uniquePaths.length > 0) {
+          currentFileLabel.textContent = `Menyiapkan ${uniquePaths.length} subfolder sekaligus...`;
+          setUploadAnimatedStatus(`Membuat ${uniquePaths.length} folder dalam 1 permintaan cepat...`);
+          const folderCtrl = new AbortController();
+          state.activeUploadControllers.add(folderCtrl);
           try {
-            const res = await apiPost({
-              action: 'ensureFolderPath',
+            const batchFolderRes = await apiPost({
+              action: 'ensureFolderPathsBatch',
               parentId: state.currentFolderId,
-              pathSegments: p.split('/')
-            });
-            folderCache[p] = res.folderId;
-          } catch (e) {}
-        }
-      }
-
-      setUploadAnimatedStatus('Mengirim foto ke Google Drive secara terenkripsi...');
-
-      const concurrency = 2;
-      let cursor = 0;
-
-      async function worker() {
-        while (cursor < validItems.length) {
-          const idx = cursor++;
-          const it = validItems[idx];
-          const file = it.file;
-          const badge = rowEls[idx].querySelector('.status-badge');
-          const iconSpan = rowEls[idx].querySelector('.row-icon');
-
-          badge.className = 'status-badge text-[11px] font-semibold text-blue-600 shrink-0';
-          badge.textContent = 'Mengunggah...';
-          iconSpan.className = 'row-icon text-blue-600 shrink-0';
-          iconSpan.innerHTML = '<i data-lucide="loader-2" class="w-3.5 h-3.5 animate-spin"></i>';
-          currentFileLabel.textContent = `Sedang mengunggah: ${it.relativePath || file.name}`;
-          lucide.createIcons();
-
-          try {
-            const prepared = await prepareImagePayload(file, optimize);
-            let targetFolderId = state.currentFolderId;
-            let pathSegments = [];
-
-            if (isFolderUpload && it.relativePath) {
-              const parts = it.relativePath.split('/').filter(Boolean);
-              parts.pop();
-              const key = parts.join('/');
-              if (key && folderCache[key]) {
-                targetFolderId = folderCache[key];
-              } else {
-                pathSegments = parts;
+              paths: uniquePaths
+            }, null, folderCtrl.signal);
+            Object.assign(folderCache, batchFolderRes.pathMap || {});
+          } catch (err) {
+            if (!isUploadAbortError(err) && !state.uploadCancelled) {
+              // Fallback jika backend belum di-deploy versi terbaru
+              let folderIdx = 0;
+              for (const p of uniquePaths) {
+                if (state.uploadCancelled) break;
+                folderIdx++;
+                currentFileLabel.textContent = `Membuat folder (${folderIdx}/${uniquePaths.length}): ${p}`;
+                const singleCtrl = new AbortController();
+                state.activeUploadControllers.add(singleCtrl);
+                try {
+                  const res = await apiPost({
+                    action: 'ensureFolderPath',
+                    parentId: state.currentFolderId,
+                    pathSegments: p.split('/')
+                  }, null, singleCtrl.signal);
+                  folderCache[p] = res.folderId;
+                } catch (e2) {
+                  if (isUploadAbortError(e2)) break;
+                } finally {
+                  state.activeUploadControllers.delete(singleCtrl);
+                }
               }
             }
-
-            await apiPost({
-              action: 'uploadFile',
-              folderId: targetFolderId,
-              pathSegments,
-              fileName: prepared.fileName,
-              mimeType: prepared.mimeType,
-              base64Data: prepared.base64Data
-            });
-
-            successCount++;
-            successEl.textContent = String(successCount);
-            badge.className = 'status-badge text-[11px] font-semibold text-emerald-600 shrink-0';
-            badge.textContent = 'Berhasil';
-            iconSpan.className = 'row-icon text-emerald-600 shrink-0';
-            iconSpan.innerHTML = '<i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>';
-          } catch (err) {
-            failCount++;
-            failEl.textContent = String(failCount);
-            failWrap.classList.remove('hidden');
-            badge.className = 'status-badge text-[11px] font-semibold text-red-600 shrink-0';
-            badge.textContent = 'Gagal';
-            badge.title = err.message || 'Gagal diunggah';
-            iconSpan.className = 'row-icon text-red-600 shrink-0';
-            iconSpan.innerHTML = '<i data-lucide="x-circle" class="w-3.5 h-3.5"></i>';
           } finally {
-            doneCount++;
-            const pct = Math.max(1, Math.round((doneCount / validItems.length) * 100));
-            bar.style.width = pct + '%';
-            pctBig.textContent = pct + '%';
-            summary.textContent = `${doneCount} / ${validItems.length} file`;
-            lucide.createIcons();
+            state.activeUploadControllers.delete(folderCtrl);
           }
         }
       }
 
-      await Promise.all(Array.from({ length: Math.min(concurrency, validItems.length) }, worker));
+      // TAHAP 2: TURBO DIRECT-TO-DRIVE (Browser -> Google Drive Edge Servers secara paralel)
+      let remainingIndices = validItems.map((_, idx) => idx);
+      const canTryDirect = !state.isDemo && !state.uploadCancelled &&
+        typeof window !== 'undefined' && window.location && /^https?:\/\//i.test(window.location.origin);
 
+      if (canTryDirect) {
+        setUploadAnimatedStatus('Mengunggah langsung ke server Google Drive (jalur cepat paralel)...');
+        const SESSION_CHUNK = 20;
+        const DIRECT_CONCURRENCY = 6;
+        let fallbackToBatch = false;
+        const fallbackIndices = [];
+
+        for (let chunkStart = 0; chunkStart < validItems.length; chunkStart += SESSION_CHUNK) {
+          if (state.uploadCancelled || fallbackToBatch) {
+            if (fallbackToBatch) {
+              for (let r = chunkStart; r < validItems.length; r++) {
+                if (itemStatus[r] === 'pending') fallbackIndices.push(r);
+              }
+            }
+            break;
+          }
+
+          const chunkEnd = Math.min(validItems.length, chunkStart + SESSION_CHUNK);
+          const chunkIndices = [];
+          const preparedChunk = {};
+          const sessionMeta = [];
+
+          // Siapkan biner & validasi magic bytes untuk chunk ini
+          for (let idx = chunkStart; idx < chunkEnd; idx++) {
+            if (state.uploadCancelled) break;
+            const it = validItems[idx];
+            const isValidImg = await checkClientMagicBytes(it.file);
+            if (!isValidImg) {
+              itemStatus[idx] = 'fail';
+              failCount++;
+              doneCount++;
+              itemBytesLoaded[idx] = itemBytesTotal[idx];
+              updateRowState(idx, 'fail', 'Bukan gambar', 'Validasi keamanan: isi file bukan gambar asli.');
+              refreshProgressBar();
+              continue;
+            }
+            const prep = await prepareBinaryForDirectUpload(it.file, optimize);
+            const { targetFolderId } = getTargetFolderForItem(it);
+            preparedChunk[idx] = { ...prep, targetFolderId };
+            itemBytesTotal[idx] = Math.max(1, prep.blob.size || 1);
+            chunkIndices.push(idx);
+            sessionMeta.push({
+              folderId: targetFolderId,
+              fileName: prep.fileName,
+              mimeType: prep.mimeType,
+              fileSize: prep.blob.size
+            });
+          }
+
+          if (state.uploadCancelled || chunkIndices.length === 0) continue;
+
+          // Minta sesi upload resumable untuk seluruh chunk dalam 1 panggilan HTTP
+          let sessions = null;
+          const initCtrl = new AbortController();
+          state.activeUploadControllers.add(initCtrl);
+          try {
+            const initRes = await apiPost({
+              action: 'initDirectUploadBatch',
+              folderId: state.currentFolderId,
+              origin: window.location.origin,
+              files: sessionMeta
+            }, null, initCtrl.signal);
+            sessions = initRes.sessions || [];
+          } catch (err) {
+            if (isUploadAbortError(err) || state.uploadCancelled) {
+              break;
+            }
+            // Backend belum re-authorize UrlFetchApp atau belum diupdate -> pindah ke Turbo Batch otomatis
+            fallbackToBatch = true;
+            chunkIndices.forEach(idx => fallbackIndices.push(idx));
+            for (let r = chunkEnd; r < validItems.length; r++) {
+              if (itemStatus[r] === 'pending') fallbackIndices.push(r);
+            }
+            break;
+          } finally {
+            state.activeUploadControllers.delete(initCtrl);
+          }
+
+          // Jalankan 6 worker paralel mengirim biner mentah langsung ke Google Drive
+          let cursor = 0;
+          async function directWorker() {
+            while (cursor < chunkIndices.length) {
+              if (state.uploadCancelled || fallbackToBatch) break;
+              const localPos = cursor++;
+              const idx = chunkIndices[localPos];
+              const sess = sessions[localPos];
+              const prep = preparedChunk[idx];
+              const it = validItems[idx];
+
+              if (!sess || !sess.ok || !sess.uploadUrl) {
+                fallbackIndices.push(idx);
+                continue;
+              }
+
+              itemStatus[idx] = 'uploading';
+              updateRowState(idx, 'uploading', '0%');
+              currentFileLabel.textContent = `Mengunggah cepat: ${it.relativePath || prep.fileName}`;
+
+              try {
+                await uploadBinaryDirectXhr(sess.uploadUrl, prep.blob, prep.mimeType, (loaded, total) => {
+                  itemBytesLoaded[idx] = loaded;
+                  const filePct = total > 0 ? Math.min(99, Math.round((loaded / total) * 100)) : 50;
+                  const badge = rowEls[idx] && rowEls[idx].querySelector('.status-badge');
+                  if (badge) badge.textContent = filePct + '%';
+                  refreshProgressBar();
+                });
+
+                itemStatus[idx] = 'done';
+                itemBytesLoaded[idx] = itemBytesTotal[idx];
+                successCount++;
+                doneCount++;
+                updateRowState(idx, 'done', 'Berhasil');
+                refreshProgressBar();
+              } catch (err) {
+                if (isUploadAbortError(err) || state.uploadCancelled) {
+                  itemStatus[idx] = 'cancelled';
+                  updateRowState(idx, 'cancelled', 'Dibatalkan');
+                  break;
+                }
+                if (err && err.isNetworkOrCors && successCount === 0) {
+                  // Kemungkinan CORS/firewall memblokir direct PUT -> fallback mulus ke Turbo Batch
+                  fallbackToBatch = true;
+                  itemStatus[idx] = 'pending';
+                  itemBytesLoaded[idx] = 0;
+                  fallbackIndices.push(idx);
+                  break;
+                }
+                // Coba ulang 1x via Turbo Batch fallback untuk file yang gagal
+                itemStatus[idx] = 'pending';
+                itemBytesLoaded[idx] = 0;
+                fallbackIndices.push(idx);
+              }
+            }
+          }
+
+          await Promise.all(
+            Array.from({ length: Math.min(DIRECT_CONCURRENCY, chunkIndices.length) }, directWorker)
+          );
+
+          if (fallbackToBatch) {
+            // Masukkan item dalam chunk ini yang belum sempat diproses
+            chunkIndices.forEach(idx => {
+              if (itemStatus[idx] === 'pending' && !fallbackIndices.includes(idx)) {
+                fallbackIndices.push(idx);
+              }
+            });
+            for (let r = chunkEnd; r < validItems.length; r++) {
+              if (itemStatus[r] === 'pending') fallbackIndices.push(r);
+            }
+            break;
+          }
+        }
+
+        remainingIndices = fallbackIndices.filter(idx => itemStatus[idx] === 'pending');
+      }
+
+      // TAHAP 3: TURBO BATCH MODE (Otomatis untuk Mode Simulasi atau Fallback Direct Drive)
+      if (remainingIndices.length > 0 && !state.uploadCancelled) {
+        if (!state.isDemo) {
+          enginePill.textContent = 'Turbo Batch';
+          enginePill.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200';
+          setUploadAnimatedStatus('Mengirim foto dalam paket paralel cepat ke Google Drive...');
+        } else {
+          setUploadAnimatedStatus('Mengunggah foto di Mode Simulasi...');
+        }
+
+        // Kelompokkan file ke dalam batch (maks 4 file atau ~4.5 MB biner per batch)
+        const batches = [];
+        let currBatch = [];
+        let currBatchBytes = 0;
+        const MAX_BATCH_FILES = 4;
+        const MAX_BATCH_BYTES = 4.5 * 1024 * 1024;
+
+        for (const idx of remainingIndices) {
+          const fSize = validItems[idx].file.size || 0;
+          if (currBatch.length >= MAX_BATCH_FILES || (currBatch.length > 0 && currBatchBytes + fSize > MAX_BATCH_BYTES)) {
+            batches.push(currBatch);
+            currBatch = [];
+            currBatchBytes = 0;
+          }
+          currBatch.push(idx);
+          currBatchBytes += fSize;
+        }
+        if (currBatch.length > 0) batches.push(currBatch);
+
+        const BATCH_CONCURRENCY = 4;
+        let batchCursor = 0;
+
+        async function batchWorker() {
+          while (batchCursor < batches.length) {
+            if (state.uploadCancelled) break;
+            const bIndices = batches[batchCursor++];
+
+            bIndices.forEach(idx => {
+              itemStatus[idx] = 'uploading';
+              updateRowState(idx, 'uploading', 'Mengunggah...');
+            });
+            currentFileLabel.textContent = bIndices.length > 1
+              ? `Mengunggah paket ${bIndices.length} foto sekaligus...`
+              : `Sedang mengunggah: ${validItems[bIndices[0]].relativePath || validItems[bIndices[0]].file.name}`;
+
+            const batchPayloads = [];
+            const activeIndices = [];
+            for (const idx of bIndices) {
+              if (state.uploadCancelled) break;
+              try {
+                const prep = await prepareImagePayload(validItems[idx].file, optimize);
+                const { targetFolderId, pathSegments } = getTargetFolderForItem(validItems[idx]);
+                batchPayloads.push({
+                  folderId: targetFolderId,
+                  pathSegments,
+                  fileName: prep.fileName,
+                  mimeType: prep.mimeType,
+                  base64Data: prep.base64Data
+                });
+                activeIndices.push(idx);
+              } catch (prepErr) {
+                itemStatus[idx] = 'fail';
+                failCount++;
+                doneCount++;
+                itemBytesLoaded[idx] = itemBytesTotal[idx];
+                updateRowState(idx, 'fail', 'Gagal', prepErr.message);
+                refreshProgressBar();
+              }
+            }
+
+            if (state.uploadCancelled || activeIndices.length === 0) continue;
+
+            const ctrl = new AbortController();
+            state.activeUploadControllers.add(ctrl);
+            try {
+              const res = await apiPost({
+                action: 'uploadFilesBatch',
+                folderId: state.currentFolderId,
+                files: batchPayloads
+              }, null, ctrl.signal);
+
+              const results = res.results || [];
+              activeIndices.forEach((idx, pos) => {
+                const r = results[pos];
+                itemBytesLoaded[idx] = itemBytesTotal[idx];
+                doneCount++;
+                if (r && r.ok) {
+                  itemStatus[idx] = 'done';
+                  successCount++;
+                  updateRowState(idx, 'done', 'Berhasil');
+                } else {
+                  itemStatus[idx] = 'fail';
+                  failCount++;
+                  updateRowState(idx, 'fail', 'Gagal', (r && r.error) || 'Gagal diunggah');
+                }
+              });
+              refreshProgressBar();
+            } catch (err) {
+              if (isUploadAbortError(err) || state.uploadCancelled) {
+                activeIndices.forEach(idx => {
+                  itemStatus[idx] = 'cancelled';
+                  updateRowState(idx, 'cancelled', 'Dibatalkan');
+                });
+                break;
+              }
+              // Fallback ke single uploadFile jika aksi batch belum tersedia di server
+              for (let pos = 0; pos < activeIndices.length; pos++) {
+                if (state.uploadCancelled) break;
+                const idx = activeIndices[pos];
+                const pItem = batchPayloads[pos];
+                const sCtrl = new AbortController();
+                state.activeUploadControllers.add(sCtrl);
+                try {
+                  await apiPost({
+                    action: 'uploadFile',
+                    folderId: pItem.folderId,
+                    pathSegments: pItem.pathSegments,
+                    fileName: pItem.fileName,
+                    mimeType: pItem.mimeType,
+                    base64Data: pItem.base64Data
+                  }, null, sCtrl.signal);
+                  itemStatus[idx] = 'done';
+                  itemBytesLoaded[idx] = itemBytesTotal[idx];
+                  successCount++;
+                  doneCount++;
+                  updateRowState(idx, 'done', 'Berhasil');
+                } catch (sErr) {
+                  if (isUploadAbortError(sErr) || state.uploadCancelled) {
+                    itemStatus[idx] = 'cancelled';
+                    updateRowState(idx, 'cancelled', 'Dibatalkan');
+                    break;
+                  }
+                  itemStatus[idx] = 'fail';
+                  itemBytesLoaded[idx] = itemBytesTotal[idx];
+                  failCount++;
+                  doneCount++;
+                  updateRowState(idx, 'fail', 'Gagal', sErr.message || 'Gagal diunggah');
+                } finally {
+                  state.activeUploadControllers.delete(sCtrl);
+                }
+                refreshProgressBar();
+              }
+            } finally {
+              state.activeUploadControllers.delete(ctrl);
+            }
+          }
+        }
+
+        await Promise.all(
+          Array.from({ length: Math.min(BATCH_CONCURRENCY, batches.length) }, batchWorker)
+        );
+      }
+
+      // Tandai semua sisa antrean yang belum selesai sebagai Dibatalkan jika user menekan Batal
+      if (state.uploadCancelled) {
+        for (let i = 0; i < validItems.length; i++) {
+          if (itemStatus[i] === 'pending' || itemStatus[i] === 'uploading') {
+            itemStatus[i] = 'cancelled';
+            updateRowState(i, 'cancelled', 'Dibatalkan');
+          }
+          if (itemStatus[i] === 'cancelled') {
+            cancelledCount++;
+          }
+        }
+      }
+
+      const wasCancelled = state.uploadCancelled;
       state.isUploading = false;
+      state.uploadCancelled = false;
+      state.activeUploadXhrs.clear();
+      state.activeUploadControllers.clear();
+
       pulseRing.classList.add('hidden');
-      if (failCount === 0) {
+      btnCancel.classList.add('hidden');
+      speedLabel.classList.add('hidden');
+      refreshProgressBar(true);
+
+      const elapsedSec = ((Date.now() - uploadStartedAt) / 1000).toFixed(1);
+
+      if (wasCancelled) {
+        iconBox.className = 'relative w-12 h-12 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white flex items-center justify-center shadow-md';
+        pctBig.className = 'text-2xl font-extrabold text-amber-600 tabular-nums leading-none';
+        bar.className = 'h-full rounded-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-200 ease-out';
+        title.textContent = `Unggahan Dibatalkan (${successCount} tersimpan, ${cancelledCount} dibatalkan)`;
+        setUploadAnimatedStatus('Proses unggah dihentikan atas permintaan Anda.');
+        currentFileLabel.textContent = successCount > 0 ? 'Memperbarui tampilan galeri...' : 'Tidak ada foto yang tersimpan.';
+      } else if (failCount === 0) {
+        bar.style.width = '100%';
+        pctBig.textContent = '100%';
         iconBox.className = 'relative w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-md';
         pctBig.className = 'text-2xl font-extrabold text-emerald-600 tabular-nums leading-none';
-        title.textContent = `Unggahan Selesai! (${successCount} foto)`;
+        title.textContent = `Unggahan Selesai! (${successCount} foto • ${elapsedSec} detik)`;
         setUploadAnimatedStatus('Semua foto berhasil tersimpan aman di Google Drive.');
         currentFileLabel.textContent = 'Memperbarui tampilan galeri...';
       } else {
@@ -2945,11 +3593,14 @@
         setUploadAnimatedStatus('Sebagian file gagal diunggah. Periksa daftar di bawah.');
       }
 
+      const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
+      const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+
       if (successCount > 0) {
-        const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
-        const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
         const notifType = isFolderUpload ? 'upload_folder' : 'upload_file';
-        const notifTitle = isFolderUpload ? 'Unggah Folder Berhasil' : 'Upload Foto Berhasil';
+        const notifTitle = wasCancelled
+          ? 'Unggahan Dibatalkan (Sebagian Tersimpan)'
+          : (isFolderUpload ? 'Unggah Folder Berhasil' : 'Upload Foto Berhasil');
         const notifMsg = isFolderUpload
           ? `${successCount} foto dalam folder berhasil diunggah ke "${currFolderName}".`
           : `${successCount} foto baru berhasil diunggah ke "${currFolderName}".`;
@@ -2964,22 +3615,38 @@
         }, true);
 
         showToast(
-          failCount === 0
-            ? notifMsg
-            : `${successCount} berhasil, ${failCount} gagal diunggah ke "${currFolderName}".`,
-          failCount === 0 ? 'success' : 'warning',
+          wasCancelled
+            ? `Unggahan dibatalkan. ${successCount} foto sudah tersimpan, ${cancelledCount} dibatalkan.`
+            : (failCount === 0
+              ? `${notifMsg} (${elapsedSec} detik)`
+              : `${successCount} berhasil, ${failCount} gagal diunggah ke "${currFolderName}".`),
+          wasCancelled ? 'warning' : (failCount === 0 ? 'success' : 'warning'),
           { title: notifTitle, showNotifAction: true }
         );
+
+        await loadFolder(state.currentFolderId);
+      } else if (wasCancelled) {
+        showToast('Proses unggah berhasil dibatalkan.', 'warning', { title: 'Unggahan Dibatalkan' });
       } else {
         showToast(`${failCount} file gagal diunggah.`, 'error', { title: 'Unggahan Gagal' });
       }
 
-      await loadFolder(state.currentFolderId);
-
-      // Tampilkan popup ringkasan profesional untuk unggah folder, banyak foto, atau jika ada file gagal
-      if (failCount > 0 || isFolderUpload || validItems.length >= 3) {
-        const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
-        const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+      if (wasCancelled) {
+        showAppInfoDialog({
+          variant: 'warning',
+          badge: 'Unggahan Dibatalkan',
+          title: 'Proses Unggah Dihentikan',
+          message: successCount > 0
+            ? `Unggahan dihentikan atas permintaan Anda. Sebanyak ${successCount} foto yang sudah selesai tetap tersimpan di "${currFolderName}".`
+            : 'Unggahan telah dibatalkan sebelum ada foto yang tersimpan ke Google Drive.',
+          stats: [
+            { label: 'Tersimpan', value: `${successCount} foto` },
+            { label: 'Dibatalkan', value: `${cancelledCount} foto` },
+            { label: 'Lokasi', value: currFolderName }
+          ],
+          confirmText: 'Mengerti'
+        });
+      } else if (failCount > 0 || isFolderUpload || validItems.length >= 3) {
         showAppInfoDialog({
           variant: failCount === 0 ? 'success' : (successCount > 0 ? 'warning' : 'error'),
           badge: failCount === 0 ? 'Unggahan Selesai' : 'Ringkasan Unggahan',
@@ -2987,19 +3654,20 @@
             ? `${successCount} Foto Berhasil Diunggah!`
             : `Upload Selesai (${successCount} Berhasil, ${failCount} Gagal)`,
           message: failCount === 0
-            ? `Seluruh dokumentasi berhasil tersimpan aman di folder "${currFolderName}" dan notifikasi aktivitas telah dicatat.`
+            ? `Seluruh dokumentasi berhasil tersimpan aman di folder "${currFolderName}" dalam ${elapsedSec} detik dan notifikasi aktivitas telah dicatat.`
             : `Sebagian file tidak dapat diunggah ke "${currFolderName}". Periksa koneksi internet atau ukuran/format file lalu coba lagi.`,
           stats: [
             { label: 'Berhasil', value: `${successCount} foto` },
-            { label: 'Gagal', value: `${failCount} foto` },
+            { label: 'Waktu', value: `${elapsedSec} detik` },
             { label: 'Lokasi', value: currFolderName }
           ],
           confirmText: 'Selesai'
         });
       }
+
       setTimeout(() => {
         if (!state.isUploading) panel.classList.add('hidden');
-      }, 4200);
+      }, 4500);
     }
 
     function prepareImagePayload(file, optimize) {
@@ -4008,6 +4676,7 @@
       document.getElementById('btnUploadPhotos').addEventListener('click', () => inputMultiple.click());
       document.getElementById('btnEmptyUpload').addEventListener('click', () => inputMultiple.click());
       document.getElementById('btnUploadFolder').addEventListener('click', () => pickFolderModern(inputFolder));
+      document.getElementById('btnCancelUpload').addEventListener('click', () => cancelActiveUpload());
 
       inputMultiple.addEventListener('change', (e) => {
         if (e.target.files && e.target.files.length > 0) {
