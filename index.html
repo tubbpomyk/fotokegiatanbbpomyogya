@@ -177,13 +177,6 @@
 
         <!-- Primary Action Buttons -->
         <div class="flex flex-wrap items-center gap-2">
-          <button id="btnDownloadCurrentFolder" type="button"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 transition-all"
-            title="Download seluruh foto di folder yang sedang dibuka sebagai file ZIP">
-            <i data-lucide="folder-down" class="w-4 h-4"></i>
-            <span>Download Folder Ini</span>
-          </button>
-
           <button id="btnNewFolder" type="button"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all">
             <i data-lucide="folder-plus" class="w-4 h-4 text-blue-600"></i>
@@ -255,11 +248,19 @@
       </div>
     </section>
 
-    <!-- DRAG & DROP UPLOAD ZONE (MENDUKUNG FILE MAUPUN FOLDER) -->
+    <!-- DRAG & DROP UPLOAD ZONE (MENDUKUNG FILE MAUPUN FOLDER + TOMBOL BACK DI KANAN ATAS) -->
     <section id="dropZone"
-      class="rounded-2xl border-2 border-dashed border-slate-300/90 bg-white/80 hover:border-blue-400 hover:bg-blue-50/30 transition-all p-4 sm:p-5 cursor-pointer">
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div class="flex items-center gap-3 text-center sm:text-left">
+      class="relative rounded-2xl border-2 border-dashed border-slate-300/90 bg-white/80 hover:border-blue-400 hover:bg-blue-50/30 transition-all p-4 sm:p-5 cursor-pointer">
+      <!-- Tombol Back di Kanan Atas Card -->
+      <button id="btnBackFolder" type="button" disabled
+        class="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 shadow-xs transition-all disabled:opacity-45 disabled:cursor-not-allowed"
+        title="Sudah berada di folder utama">
+        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+        <span>Kembali</span>
+      </button>
+
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pt-9 sm:pt-8 lg:pt-0 lg:pr-28">
+        <div class="flex items-center gap-3 text-left">
           <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-600 flex items-center justify-center shrink-0">
             <i data-lucide="cloud-upload" class="w-5 h-5"></i>
           </div>
@@ -268,10 +269,16 @@
             <p class="text-xs text-slate-500">Mendukung Drag &amp; Drop folder bertingkat • Validasi keamanan aktif • JPG, PNG, WebP, GIF, BMP, HEIC (Maks 20 MB/file)</p>
           </div>
         </div>
-        <label class="inline-flex items-center gap-2 text-xs text-slate-600 bg-slate-100/90 px-3 py-1.5 rounded-lg shrink-0" onclick="event.stopPropagation()">
-          <input id="chkOptimizeImage" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-          <span>Kompresi Pintar (Cepat)</span>
-        </label>
+
+        <div class="bg-slate-100/90 border border-slate-200/80 px-3 py-2 rounded-xl shrink-0 max-w-sm" onclick="event.stopPropagation()">
+          <label for="chkOptimizeImage" class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+            <input id="chkOptimizeImage" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+            <span>Kompresi Pintar (Opsional)</span>
+          </label>
+          <p class="text-[11px] text-slate-500 mt-1 leading-snug">
+            Kualitas 86%, maks 2048px — menghemat ukuran file sekitar <strong>40%–70%</strong> (untuk foto &gt;500 KB). Tidak dicentang = ukuran asli <strong>100%</strong>.
+          </p>
+        </div>
       </div>
     </section>
 
@@ -1285,7 +1292,21 @@
         }
       });
 
+      updateBackButtonState();
       lucide.createIcons();
+    }
+
+    function updateBackButtonState() {
+      const backBtn = document.getElementById('btnBackFolder');
+      if (!backBtn) return;
+      const canGoBack = state.breadcrumbs && state.breadcrumbs.length > 1;
+      backBtn.disabled = !canGoBack;
+      if (canGoBack) {
+        const parentCrumb = state.breadcrumbs[state.breadcrumbs.length - 2];
+        backBtn.title = `Kembali ke folder: ${parentCrumb.name}`;
+      } else {
+        backBtn.title = 'Sudah berada di folder utama';
+      }
     }
 
     function getFilteredAndSorted() {
@@ -1322,7 +1343,7 @@
       showElement('foldersSection', folders.length > 0);
       showElement('photosSection', files.length > 0);
 
-      // Render Folders
+      // Render Folders (Wajib ceklist folder dulu agar tombol Download Folder muncul)
       document.getElementById('folderSectionCount').textContent = folders.length;
       const fContainer = document.getElementById('foldersContainer');
       fContainer.innerHTML = '';
@@ -1340,9 +1361,9 @@
 
         card.innerHTML = `
           <div class="flex items-center gap-3 min-w-0 flex-1">
-            ${state.selectMode ? `
-              <input type="checkbox" ${selected ? 'checked' : ''} class="folder-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0" />
-            ` : ''}
+            <input type="checkbox" ${selected ? 'checked' : ''}
+              class="folder-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+              title="Centang folder untuk memunculkan tombol Download Folder" />
             <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
               <i data-lucide="folder" class="w-5 h-5 fill-amber-200/70"></i>
             </div>
@@ -1351,21 +1372,33 @@
               <p class="text-[11px] text-slate-400 truncate">${formatDate(folder.updatedAt)}</p>
             </div>
           </div>
-          <div class="flex items-center gap-1 shrink-0 ${state.selectMode ? 'hidden' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'} transition-opacity">
-            <button type="button" class="btn-download-folder p-1.5 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50" title="Download Folder (ZIP)">
-              <i data-lucide="download" class="w-3.5 h-3.5"></i>
-            </button>
-            <button type="button" class="btn-rename-folder p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama Folder">
-              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-            </button>
-            <button type="button" class="btn-delete-folder p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Folder">
-              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            </button>
+          <div class="flex items-center gap-1 shrink-0 ${selected ? 'opacity-100' : (state.selectMode ? 'hidden' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100')} transition-opacity">
+            ${selected ? `
+              <button type="button" class="btn-download-folder p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors" title="Download Folder (ZIP)">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
+            ${!state.selectMode ? `
+              <button type="button" class="btn-rename-folder p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama Folder">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="button" class="btn-delete-folder p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Folder">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
           </div>
         `;
 
+        const chkEl = card.querySelector('.folder-chk');
+        if (chkEl) {
+          chkEl.addEventListener('click', (e) => {
+            e.stopPropagation();
+            toggleSelectKey(key);
+          });
+        }
+
         card.addEventListener('click', (e) => {
-          if (e.target.closest('.btn-download-folder') || e.target.closest('.btn-rename-folder') || e.target.closest('.btn-delete-folder')) return;
+          if (e.target.closest('.folder-chk') || e.target.closest('.btn-download-folder') || e.target.closest('.btn-rename-folder') || e.target.closest('.btn-delete-folder')) return;
           if (state.selectMode) {
             toggleSelectKey(key);
           } else {
@@ -1603,13 +1636,9 @@
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     }
 
-    async function dataUrlToBlob(dataUrl) {
-      const res = await fetch(dataUrl);
-      return await res.blob();
-    }
-
     function base64ToUint8Array(base64) {
-      const binaryStr = atob(base64);
+      const clean = String(base64 || '').replace(/\s+/g, '');
+      const binaryStr = atob(clean);
       const len = binaryStr.length;
       const bytes = new Uint8Array(len);
       for (let i = 0; i < len; i++) {
@@ -1618,26 +1647,73 @@
       return bytes;
     }
 
+    async function dataUrlToUint8Array(dataUrl) {
+      const src = String(dataUrl || '');
+      const base64Idx = src.indexOf(';base64,');
+      if (base64Idx !== -1) {
+        const mime = src.slice(5, base64Idx) || 'application/octet-stream';
+        const bytes = base64ToUint8Array(src.slice(base64Idx + 8));
+        return { bytes, mimeType: mime };
+      }
+      const res = await fetch(src);
+      const buf = await res.arrayBuffer();
+      const mime = res.headers.get('content-type') || 'application/octet-stream';
+      return { bytes: new Uint8Array(buf), mimeType: mime };
+    }
+
+    async function fetchImagePayloadWithRetry(fileId) {
+      try {
+        return await apiGet({ action: 'getImage', fileId, compact: '1' });
+      } catch (firstErr) {
+        await new Promise(r => setTimeout(r, 450));
+        try {
+          return await apiPost({ action: 'getImage', fileId, compact: true });
+        } catch (secondErr) {
+          throw secondErr || firstErr;
+        }
+      }
+    }
+
+    async function fetchFolderRecursiveWithFallback(folderId) {
+      try {
+        return await apiGet({ action: 'listFolderRecursive', folderId });
+      } catch (firstErr) {
+        await new Promise(r => setTimeout(r, 350));
+        return await apiPost({ action: 'listFolderRecursive', folderId });
+      }
+    }
+
     async function fetchFileBinaryForDownload(fileObj) {
       if (state.isDemo) {
         const src = fileObj.dataUrl || fileObj.fullUrl || fileObj.thumbnailUrl;
-        const blob = await dataUrlToBlob(src);
-        return { blob, name: fileObj.name };
+        const { bytes, mimeType } = await dataUrlToUint8Array(src);
+        return {
+          bytes,
+          blob: new Blob([bytes], { type: mimeType || fileObj.mimeType || 'image/jpeg' }),
+          name: fileObj.name
+        };
       }
 
-      const res = await apiGet({ action: 'getImage', fileId: fileObj.id });
+      const res = await fetchImagePayloadWithRetry(fileObj.id);
       if (res.base64) {
         const bytes = base64ToUint8Array(res.base64);
+        const mime = res.mimeType || fileObj.mimeType || 'image/jpeg';
         return {
-          blob: new Blob([bytes], { type: res.mimeType || fileObj.mimeType || 'image/jpeg' }),
+          bytes,
+          blob: new Blob([bytes], { type: mime }),
           name: res.name || fileObj.name
         };
       }
       if (res.dataUrl) {
-        const blob = await dataUrlToBlob(res.dataUrl);
-        return { blob, name: res.name || fileObj.name };
+        const { bytes, mimeType } = await dataUrlToUint8Array(res.dataUrl);
+        const mime = res.mimeType || mimeType || fileObj.mimeType || 'image/jpeg';
+        return {
+          bytes,
+          blob: new Blob([bytes], { type: mime }),
+          name: res.name || fileObj.name
+        };
       }
-      throw new Error('Data gambar tidak tersedia.');
+      throw new Error('Data gambar tidak tersedia dari server.');
     }
 
     async function downloadSinglePhoto(file, triggerBtn = null) {
@@ -1713,7 +1789,8 @@
         let done = 0;
         let success = 0;
         let failed = 0;
-        const concurrency = 2;
+        let firstErrorMsg = '';
+        const concurrency = 1; // Sekuensial agar Google Apps Script stabil dan tidak kena batas kuota paralel
         let cursor = 0;
 
         async function worker() {
@@ -1723,13 +1800,15 @@
             updateDownloadPanel(
               Math.max(5, Math.round((done / fileEntries.length) * 85)),
               null,
-              `Mengambil foto: ${entry.relativePath}`,
+              `Mengambil foto (${idx + 1}/${fileEntries.length}): ${entry.relativePath || entry.name}`,
               `${done} / ${fileEntries.length} foto`
             );
 
             try {
-              const { blob } = await fetchFileBinaryForDownload(entry);
-              let safePath = (entry.relativePath || entry.name).replace(/^\/+/, '');
+              const { bytes } = await fetchFileBinaryForDownload(entry);
+              let safePath = String(entry.relativePath || entry.name || `foto_${idx + 1}.jpg`)
+                .replace(/^\/+/, '')
+                .replace(/\\/g, '/');
               if (usedPaths.has(safePath.toLowerCase())) {
                 const dot = safePath.lastIndexOf('.');
                 safePath = dot !== -1
@@ -1737,10 +1816,13 @@
                   : `${safePath}_${idx + 1}`;
               }
               usedPaths.add(safePath.toLowerCase());
-              zip.file(safePath, blob);
+              zip.file(safePath, bytes, { binary: true });
               success++;
             } catch (e) {
               failed++;
+              if (!firstErrorMsg) {
+                firstErrorMsg = (e && e.message) ? e.message : String(e);
+              }
             } finally {
               done++;
               const pct = Math.min(88, Math.max(5, Math.round((done / fileEntries.length) * 88)));
@@ -1752,15 +1834,15 @@
         await Promise.all(Array.from({ length: Math.min(concurrency, fileEntries.length) }, worker));
 
         if (success === 0) {
-          throw new Error('Semua foto gagal diambil dari server.');
+          throw new Error(firstErrorMsg ? `Gagal mengambil foto: ${firstErrorMsg}` : 'Semua foto gagal diambil dari server.');
         }
 
-        updateDownloadPanel(92, 'Mengemas File ZIP...', 'Menyusun arsip untuk diunduh...', `${success} foto siap`);
+        updateDownloadPanel(92, 'Mengemas File ZIP...', 'Menyusun arsip ZIP tanpa kompresi ulang (cepat & stabil)...', `${success} foto siap`);
         const zipBlob = await zip.generateAsync(
-          { type: 'blob', compression: 'DEFLATE', compressionOptions: { level: 5 } },
+          { type: 'blob', compression: 'STORE' },
           (meta) => {
             const p = 90 + Math.round((meta.percent / 100) * 10);
-            updateDownloadPanel(p, null, `Mengompresi arsip ZIP (${Math.round(meta.percent)}%)...`, `${success} foto`);
+            updateDownloadPanel(p, null, `Mengemas arsip ZIP (${Math.round(meta.percent)}%)...`, `${success} foto`);
           }
         );
 
@@ -1790,7 +1872,7 @@
       updateDownloadPanel(1, `Memindai Folder "${folderName}"...`, 'Mengumpulkan seluruh foto di dalam folder & subfolder...', 'Memindai...');
 
       try {
-        const res = await apiGet({ action: 'listFolderRecursive', folderId });
+        const res = await fetchFolderRecursiveWithFallback(folderId);
         const files = res.files || [];
         if (files.length === 0) {
           showElement('downloadPanel', false);
@@ -1846,7 +1928,7 @@
 
         for (const folder of selectedFolders) {
           updateDownloadPanel(3, null, `Memindai isi folder "${folder.name}"...`, `${entries.length} foto ditemukan`);
-          const res = await apiGet({ action: 'listFolderRecursive', folderId: folder.id });
+          const res = await fetchFolderRecursiveWithFallback(folder.id);
           const folderFiles = res.files || [];
           folderFiles.forEach(ff => {
             entries.push({
@@ -2066,7 +2148,7 @@
       title.textContent = isFolderUpload
         ? `Mengunggah Folder (${validItems.length} foto)`
         : `Mengunggah ${validItems.length} Foto`;
-      setUploadAnimatedStatus(isFolderUpload ? 'Menyiapkan struktur subfolder di Google Drive...' : 'Mengompresi & memvalidasi keamanan gambar...');
+      setUploadAnimatedStatus(isFolderUpload ? 'Menyiapkan struktur subfolder di Google Drive...' : 'Memvalidasi keamanan gambar sebelum diunggah...');
       lucide.createIcons();
 
       const optimize = document.getElementById('chkOptimizeImage').checked;
@@ -2415,11 +2497,13 @@
       document.getElementById('btnRetryLoad').addEventListener('click', () => loadFolder(state.currentFolderId));
       document.getElementById('btnBackToRoot').addEventListener('click', () => loadFolder(ROOT_FOLDER_ID));
 
-      // Download Folder Saat Ini (ZIP)
-      document.getElementById('btnDownloadCurrentFolder').addEventListener('click', () => {
-        const lastCrumb = state.breadcrumbs[state.breadcrumbs.length - 1];
-        const folderName = lastCrumb ? lastCrumb.name : 'Foto Kegiatan Balai';
-        downloadSingleFolderAsZip(state.currentFolderId, folderName);
+      // Tombol Kembali (Back) di Kanan Atas Card Tarik & Lepas Foto
+      document.getElementById('btnBackFolder').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (state.breadcrumbs && state.breadcrumbs.length > 1) {
+          const parentCrumb = state.breadcrumbs[state.breadcrumbs.length - 2];
+          loadFolder(parentCrumb.id);
+        }
       });
 
       // Menu Koneksi API (Wajib Password 432778)
