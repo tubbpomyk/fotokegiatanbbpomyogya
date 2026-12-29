@@ -1,0 +1,1947 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="no-referrer" />
+  <title>DriveVault Studio — Galeri &amp; Manajemen Foto Google Drive</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef6ff',
+              100: '#d9eaff',
+              200: '#bcdbff',
+              500: '#2563eb',
+              600: '#1d4ed8',
+              700: '#1e40af',
+              900: '#1e3a8a'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+    .drop-active {
+      border-color: #2563eb !important;
+      background-color: #eff6ff !important;
+      box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14);
+    }
+    .photo-card-img {
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .photo-card:hover .photo-card-img {
+      transform: scale(1.04);
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in { animation: fadeIn 0.22s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP NAVIGATION BAR -->
+  <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="images" class="w-5 h-5"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">DriveVault Studio</h1>
+            <span id="modeBadge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              Mode Simulasi
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 truncate hidden sm:block">
+            Folder ID: <span class="font-mono text-slate-600">1hRxaWVKAlWMjWT6-OBSSCnCECPGuKBP-</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- Right Controls -->
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- Admin Lock Status -->
+        <button id="btnAdminLock" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+          title="Status Kunci Admin (Otomatis terkunci setelah 15 menit tidak aktif)">
+          <i data-lucide="shield" class="w-3.5 h-3.5 text-slate-500"></i>
+          <span class="hidden md:inline">Admin Terkunci</span>
+        </button>
+
+        <!-- API Settings -->
+        <button id="btnSettings" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+          title="Konfigurasi URL Google Apps Script">
+          <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-600"></i>
+          <span class="hidden sm:inline">Koneksi API</span>
+        </button>
+
+        <!-- Refresh -->
+        <button id="btnRefresh" type="button"
+          class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+          title="Muat Ulang Isi Folder">
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- DEMO MODE INFO BANNER (Otomatis hilang saat terhubung ke URL Apps Script live) -->
+  <div id="demoBanner" class="bg-blue-50/90 border-b border-blue-200/80">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+      <div class="flex items-center gap-2">
+        <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0"></i>
+        <span>
+          <strong>Pratinjau Lokal Aktif (Aman):</strong> Klik foto untuk popup preview tanpa tab baru, uji unggah foto/folder, serta edit/hapus berkunci admin. Untuk koneksi live Google Drive, hubungkan URL Deploy <code class="font-mono">Code.gs</code>.
+        </span>
+      </div>
+      <button id="btnOpenSettingsBanner" type="button"
+        class="px-3 py-1 rounded-md bg-blue-600 text-white font-semibold hover:bg-blue-700 transition-colors shrink-0">
+        Hubungkan Apps Script
+      </button>
+    </div>
+  </div>
+
+  <!-- MAIN CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+
+    <!-- ACTION BAR & QUICK STATS -->
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <!-- Breadcrumbs -->
+        <nav id="breadcrumbNav" aria-label="Breadcrumb" class="flex items-center flex-wrap gap-1.5 text-sm"></nav>
+
+        <!-- Primary Action Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="btnNewFolder" type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all">
+            <i data-lucide="folder-plus" class="w-4 h-4 text-blue-600"></i>
+            <span>Folder Baru</span>
+          </button>
+
+          <button id="btnUploadFolder" type="button"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all">
+            <i data-lucide="folder-up" class="w-4 h-4"></i>
+            <span>Unggah Folder</span>
+          </button>
+
+          <button id="btnUploadPhotos" type="button"
+            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-xs transition-all">
+            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
+            <span>Upload Foto</span>
+          </button>
+
+          <!-- Hidden File Inputs -->
+          <input id="inputMultiplePhotos" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/heic,image/heif,image/avif" multiple class="hidden" />
+          <input id="inputFolderUpload" type="file" webkitdirectory directory multiple class="hidden" />
+        </div>
+      </div>
+
+      <!-- Search, Sort, View Toggle & Stats -->
+      <div class="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <!-- Search & Filter -->
+        <div class="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchInput" type="text" maxlength="100" placeholder="Cari nama folder atau foto..."
+              class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all" />
+          </div>
+
+          <select id="sortSelect"
+            class="px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-blue-500 outline-none">
+            <option value="newest">Terbaru</option>
+            <option value="name_asc">Nama (A–Z)</option>
+            <option value="name_desc">Nama (Z–A)</option>
+            <option value="size_desc">Ukuran Terbesar</option>
+          </select>
+
+          <button id="btnSelectMode" type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+            <i data-lucide="check-square" class="w-4 h-4 text-slate-500"></i>
+            <span>Pilih</span>
+          </button>
+        </div>
+
+        <!-- Stats & Layout Switch -->
+        <div class="flex items-center justify-between md:justify-end gap-3">
+          <div id="folderStats" class="flex items-center gap-3 text-xs text-slate-500">
+            <span class="inline-flex items-center gap-1"><strong id="statFolders" class="text-slate-800">0</strong> Folder</span>
+            <span class="text-slate-300">•</span>
+            <span class="inline-flex items-center gap-1"><strong id="statFiles" class="text-slate-800">0</strong> Foto</span>
+            <span class="text-slate-300 hidden sm:inline">•</span>
+            <span id="statSize" class="hidden sm:inline font-medium text-slate-600">0 KB</span>
+          </div>
+
+          <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
+            <button id="btnViewGrid" type="button" class="p-1.5 rounded-lg bg-white text-blue-600 shadow-xs" title="Tampilan Grid">
+              <i data-lucide="layout-grid" class="w-4 h-4"></i>
+            </button>
+            <button id="btnViewList" type="button" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800" title="Tampilan Daftar">
+              <i data-lucide="list" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DRAG & DROP UPLOAD ZONE -->
+    <section id="dropZone"
+      class="rounded-2xl border-2 border-dashed border-slate-300/90 bg-white/70 hover:border-blue-400 hover:bg-blue-50/30 transition-all p-4 sm:p-5 cursor-pointer">
+      <div class="flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div class="flex items-center gap-3 text-center sm:text-left">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+            <i data-lucide="cloud-upload" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <p class="text-sm font-semibold text-slate-800">Tarik &amp; lepas foto ke sini, atau klik untuk memilih banyak foto sekaligus</p>
+            <p class="text-xs text-slate-500">Validasi keamanan aktif • Mendukung JPG, PNG, WebP, GIF, BMP, HEIC (Maks 20 MB/file)</p>
+          </div>
+        </div>
+        <label class="inline-flex items-center gap-2 text-xs text-slate-600 bg-slate-100/90 px-3 py-1.5 rounded-lg shrink-0" onclick="event.stopPropagation()">
+          <input id="chkOptimizeImage" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+          <span>Kompresi Pintar (Cepat)</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- UPLOAD PROGRESS PANEL -->
+    <section id="uploadPanel" class="hidden bg-white rounded-2xl border border-blue-200 shadow-sm p-4 space-y-3 animate-fade-in">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <div class="w-2.5 h-2.5 rounded-full bg-blue-600 animate-pulse"></div>
+          <h2 id="uploadPanelTitle" class="text-sm font-semibold text-slate-900">Mengunggah file...</h2>
+        </div>
+        <span id="uploadSummaryText" class="text-xs font-semibold text-blue-700">0 / 0</span>
+      </div>
+      <div class="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+        <div id="uploadOverallBar" class="h-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-300" style="width: 0%"></div>
+      </div>
+      <div id="uploadQueueList" class="max-h-40 overflow-y-auto custom-scroll divide-y divide-slate-100 text-xs"></div>
+    </section>
+
+    <!-- CONTENT AREA -->
+    <section id="contentArea" class="space-y-6 pb-20">
+      <!-- Loading Skeleton -->
+      <div id="loadingState" class="hidden grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        <div class="h-44 rounded-2xl bg-slate-200/70 animate-pulse"></div>
+        <div class="h-44 rounded-2xl bg-slate-200/70 animate-pulse"></div>
+        <div class="h-44 rounded-2xl bg-slate-200/70 animate-pulse"></div>
+        <div class="h-44 rounded-2xl bg-slate-200/70 animate-pulse hidden sm:block"></div>
+        <div class="h-44 rounded-2xl bg-slate-200/70 animate-pulse hidden lg:block"></div>
+      </div>
+
+      <!-- Error State -->
+      <div id="errorState" class="hidden bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-3">
+        <div class="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
+          <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <h3 class="text-sm font-bold text-red-900">Gagal Memuat Isi Folder</h3>
+          <p id="errorMessage" class="text-xs text-red-700 mt-1 max-w-md mx-auto"></p>
+        </div>
+        <div class="flex items-center justify-center gap-2">
+          <button id="btnRetryLoad" type="button" class="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700">Coba Lagi</button>
+          <button id="btnFixApi" type="button" class="px-4 py-2 rounded-xl bg-white border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50">Cek Koneksi API</button>
+        </div>
+      </div>
+
+      <!-- Folders Section -->
+      <div id="foldersSection" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="folder" class="w-3.5 h-3.5"></i>
+            <span>Folder (<span id="folderSectionCount">0</span>)</span>
+          </h2>
+        </div>
+        <div id="foldersContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+      </div>
+
+      <!-- Photos Section -->
+      <div id="photosSection" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+            <i data-lucide="image" class="w-3.5 h-3.5"></i>
+            <span>Galeri Foto (<span id="photoSectionCount">0</span>)</span>
+          </h2>
+          <span class="text-[11px] text-slate-400">Klik foto untuk pratinjau popup</span>
+        </div>
+        <div id="photosContainer"></div>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden bg-white rounded-2xl border border-slate-200/80 p-10 text-center space-y-3">
+        <div class="w-14 h-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+          <i data-lucide="folder-open" class="w-7 h-7"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-semibold text-slate-800">Folder ini masih kosong</h3>
+          <p class="text-xs text-slate-500 mt-1">Unggah foto, unggah seluruh folder, atau buat folder baru untuk mulai mengelola dokumentasi.</p>
+        </div>
+        <div class="flex items-center justify-center gap-2 pt-2">
+          <button id="btnEmptyUpload" type="button" class="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">Upload Foto</button>
+          <button id="btnEmptyNewFolder" type="button" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-50">Buat Folder</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- FLOATING MULTI-SELECT ACTION BAR -->
+  <div id="selectionBar" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[92%] max-w-xl">
+    <div class="bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3 flex items-center justify-between gap-3 border border-slate-700">
+      <div class="flex items-center gap-3 min-w-0">
+        <span id="selectedCountBadge" class="px-2.5 py-1 rounded-lg bg-blue-600 text-xs font-bold shrink-0">0 dipilih</span>
+        <button id="btnSelectAll" type="button" class="text-xs font-medium text-slate-300 hover:text-white underline underline-offset-2 shrink-0">
+          Pilih Semua
+        </button>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnCancelSelection" type="button"
+          class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800 transition-colors">
+          Batal
+        </button>
+        <button id="btnDeleteSelected" type="button"
+          class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-red-600 text-white hover:bg-red-500 transition-colors">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          <span>Hapus Terpilih</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE / RENAME FOLDER -->
+  <div id="folderModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between">
+        <h3 id="folderModalTitle" class="text-base font-bold text-slate-900">Buat Folder Baru</h3>
+        <button id="btnCloseFolderModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="folderModalForm" class="space-y-4">
+        <div>
+          <label for="folderNameInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Nama Folder</label>
+          <input id="folderNameInput" type="text" maxlength="100" required placeholder="Contoh: Dokumentasi Kegiatan 2026"
+            class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button id="btnCancelFolderModal" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">Batal</button>
+          <button id="btnSubmitFolderModal" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PASSWORD PROTECTION (SHA-256 + TOKEN SESI BERJANGKA) -->
+  <div id="passwordModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 animate-fade-in">
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <i data-lucide="shield-check" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-slate-900">Verifikasi Kunci Admin</h3>
+            <p id="passwordModalDesc" class="text-xs text-slate-500 mt-0.5">Masukkan password untuk melanjutkan edit/hapus.</p>
+          </div>
+        </div>
+        <button id="btnClosePasswordModal" type="button" class="p-1 rounded-lg text-slate-400 hover:text-slate-700">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="passwordForm" class="space-y-4">
+        <div>
+          <label for="passwordInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Password Kunci</label>
+          <input id="passwordInput" type="password" inputmode="numeric" autocomplete="off" maxlength="32" required placeholder="Masukkan 6 digit password"
+            class="w-full px-3.5 py-2.5 text-sm font-mono tracking-widest rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+          <p id="passwordError" class="hidden text-xs text-red-600 font-medium mt-1.5"></p>
+          <p class="text-[11px] text-slate-400 mt-1.5">Dilindungi token sesi 15 menit &amp; batas 5x percobaan salah.</p>
+        </div>
+        <div class="flex items-center justify-end gap-2">
+          <button id="btnCancelPassword" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">Batal</button>
+          <button id="btnSubmitPassword" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800">Verifikasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONFIRM DELETE -->
+  <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+          <i data-lucide="trash-2" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Konfirmasi Hapus</h3>
+          <p id="deleteModalMessage" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+      </div>
+      <div id="deleteItemsPreview" class="max-h-36 overflow-y-auto custom-scroll bg-slate-50 rounded-xl p-3 text-xs text-slate-700 space-y-1 border border-slate-200/70"></div>
+      <p class="text-[11px] text-slate-500">Item dipindahkan ke Sampah (Trash) Google Drive sehingga masih bisa dipulihkan oleh pemilik Drive.</p>
+      <div class="flex items-center justify-end gap-2">
+        <button id="btnCancelDelete" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">Batal</button>
+        <button id="btnConfirmDelete" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold bg-red-600 text-white hover:bg-red-700">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: API SETTINGS -->
+  <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 animate-fade-in">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Koneksi Backend Google Apps Script</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Hubungkan frontend GitHub ini ke Web App URL dari <code class="font-mono">Code.gs</code></p>
+        </div>
+        <button id="btnCloseSettings" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <form id="settingsForm" class="space-y-4">
+        <div>
+          <label for="apiUrlInput" class="block text-xs font-semibold text-slate-700 mb-1.5">Google Apps Script Web App URL</label>
+          <input id="apiUrlInput" type="url" placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+            class="w-full px-3.5 py-2.5 text-xs font-mono rounded-xl border border-slate-300 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+          <p class="text-[11px] text-slate-500 mt-1.5">
+            Hanya menerima URL resmi <code class="font-mono">https://script.google.com/macros/s/.../exec</code>. Kosongkan untuk kembali ke Mode Simulasi.
+          </p>
+        </div>
+        <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 text-xs text-slate-600 space-y-1">
+          <div class="font-semibold text-slate-800">Checklist Keamanan &amp; Deploy Code.gs:</div>
+          <div>1. Execute as: <strong>Me (Pemilik Folder Drive)</strong></div>
+          <div>2. Who has access: <strong>Anyone (Siapa saja)</strong></div>
+          <div>3. Pastikan <code class="font-mono text-slate-800">APP_KEY</code> sama antara <code class="font-mono">index.html</code> dan <code class="font-mono">Code.gs</code></div>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="btnTestConnection" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">Tes Koneksi</button>
+          <div class="flex items-center gap-2">
+            <button id="btnCancelSettings" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">Batal</button>
+            <button id="btnSaveSettings" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700">Simpan &amp; Muat</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX MODAL (POPUP PREVIEW FOTO TANPA MEMBUKA TAB BARU) -->
+  <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
+    <!-- Lightbox Header -->
+    <div class="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 text-white">
+      <div class="min-w-0">
+        <h3 id="lightboxTitle" class="text-sm font-semibold truncate">Foto</h3>
+        <p id="lightboxMeta" class="text-xs text-slate-400 truncate"></p>
+      </div>
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button id="btnLightboxZoomOut" type="button"
+          class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors" title="Perkecil">
+          <i data-lucide="zoom-out" class="w-4 h-4"></i>
+        </button>
+        <button id="btnLightboxZoomIn" type="button"
+          class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors" title="Perbesar">
+          <i data-lucide="zoom-in" class="w-4 h-4"></i>
+        </button>
+        <button id="btnLightboxRotate" type="button"
+          class="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors" title="Putar 90°">
+          <i data-lucide="rotate-cw" class="w-4 h-4"></i>
+        </button>
+        <a id="lightboxDownload" href="#" download
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-medium transition-colors" title="Unduh Foto">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Unduh</span>
+        </a>
+        <button id="lightboxDelete" type="button"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/80 hover:bg-red-600 text-xs font-medium transition-colors" title="Hapus Foto">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">Hapus</span>
+        </button>
+        <button id="btnCloseLightbox" type="button"
+          class="p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white transition-colors ml-1" title="Tutup (Esc)">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Lightbox Image Stage (Klik area gelap di luar foto untuk menutup) -->
+    <div id="lightboxStage" class="flex-1 relative flex items-center justify-center p-4 sm:p-8 overflow-hidden select-none">
+      <button id="btnLightboxPrev" type="button"
+        class="absolute left-3 sm:left-5 z-10 w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center transition-colors" title="Foto Sebelumnya (←)">
+        <i data-lucide="chevron-left" class="w-5 h-5"></i>
+      </button>
+
+      <img id="lightboxImg" src="" alt="Pratinjau Foto"
+        class="max-h-full max-w-full object-contain rounded-lg shadow-2xl transition-transform duration-200 cursor-zoom-in" />
+
+      <button id="btnLightboxNext" type="button"
+        class="absolute right-3 sm:right-5 z-10 w-10 h-10 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center transition-colors" title="Foto Berikutnya (→)">
+        <i data-lucide="chevron-right" class="w-5 h-5"></i>
+      </button>
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toastContainer" class="fixed top-20 right-4 z-50 space-y-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+     * KONFIGURASI UTAMA (Tempel URL Web App Google Apps Script Anda di sini)
+     * ========================================================================= */
+    const ROOT_FOLDER_ID = '1hRxaWVKAlWMjWT6-OBSSCnCECPGuKBP-';
+    // Ganti string kosong di bawah ini dengan URL deploy Code.gs Anda sebelum push ke GitHub Pages:
+    // Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxx/exec'
+    const DEFAULT_GAS_API_URL = '';
+    // Harus sama dengan CONFIG.APP_KEY di Code.gs
+    const APP_KEY = 'DV-STUDIO-2026-SECURE-KEY';
+    // Hash SHA-256 untuk Mode Simulasi lokal saja (tanpa menyimpan plaintext password di kode)
+    const DEMO_ADMIN_SHA256 = 'bbc800e8e4e78d146ebe99654e4aebaee2cea7f3dce64d7ca47601431fa4f59e';
+    const STORAGE_KEY_API = 'drivevault_gas_api_url';
+    const STORAGE_KEY_CID = 'drivevault_client_id';
+    const ADMIN_IDLE_TIMEOUT_MS = 15 * 60 * 1000; // Auto-lock admin setelah 15 menit idle
+    const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // Maks 20 MB per foto
+
+    /* =========================================================================
+     * STATE APLIKASI (Token Admin HANYA di RAM, tidak pernah di localStorage)
+     * ========================================================================= */
+    const state = {
+      apiUrl: '',
+      clientId: getOrCreateClientId(),
+      isDemo: true,
+      currentFolderId: ROOT_FOLDER_ID,
+      breadcrumbs: [{ id: ROOT_FOLDER_ID, name: 'Galeri Utama' }],
+      folders: [],
+      files: [],
+      searchQuery: '',
+      sortBy: 'newest',
+      viewMode: 'grid',
+      selectMode: false,
+      selectedKeys: new Set(),
+      adminToken: '', // Token sesi acak dari server (tidak menyimpan password mentah)
+      adminIdleTimer: null,
+      demoFailCount: 0,
+      demoLockUntil: 0,
+      lightboxIndex: -1,
+      lightboxZoom: 1,
+      lightboxRotation: 0,
+      pendingAuthCallback: null,
+      folderModalMode: 'create',
+      folderModalTargetId: null,
+      pendingDeleteItems: [],
+      isUploading: false
+    };
+
+    function getOrCreateClientId() {
+      try {
+        let cid = sessionStorage.getItem(STORAGE_KEY_CID);
+        if (!cid) {
+          cid = 'cli_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+          sessionStorage.setItem(STORAGE_KEY_CID, cid);
+        }
+        return cid;
+      } catch (e) {
+        return 'cli_' + Date.now().toString(36);
+      }
+    }
+
+    async function sha256HexBrowser(text) {
+      if (window.crypto && window.crypto.subtle) {
+        const data = new TextEncoder().encode(text);
+        const hashBuf = await window.crypto.subtle.digest('SHA-256', data);
+        return Array.from(new Uint8Array(hashBuf))
+          .map(b => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+      return '';
+    }
+
+    function isValidGasUrl(url) {
+      return /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/i.test((url || '').trim());
+    }
+
+    function isSafeImageUrl(url) {
+      const u = String(url || '').trim();
+      return (
+        u.startsWith('data:image/') ||
+        u.startsWith('https://drive.google.com/') ||
+        u.startsWith('https://lh3.googleusercontent.com/')
+      );
+    }
+
+    /* =========================================================================
+     * DATA SIMULASI (Untuk Preview Langsung Sebelum URL Apps Script Dipasang)
+     * ========================================================================= */
+    function makeSvgPhoto(title, subtitle, c1, c2) {
+      const safeTitle = escapeHtml(title);
+      const safeSub = escapeHtml(subtitle);
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600">
+        <defs>
+          <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${c1}"/>
+            <stop offset="100%" stop-color="${c2}"/>
+          </linearGradient>
+        </defs>
+        <rect width="800" height="600" fill="url(#g)"/>
+        <circle cx="640" cy="140" r="160" fill="rgba(255,255,255,0.12)"/>
+        <circle cx="140" cy="480" r="190" fill="rgba(255,255,255,0.08)"/>
+        <rect x="64" y="420" width="672" height="120" rx="20" fill="rgba(15,23,42,0.35)"/>
+        <text x="96" y="472" fill="#ffffff" font-family="Inter,Arial,sans-serif" font-size="30" font-weight="700">${safeTitle}</text>
+        <text x="96" y="512" fill="rgba(255,255,255,0.85)" font-family="Inter,Arial,sans-serif" font-size="18">${safeSub}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    const demoStore = {
+      folders: {
+        [ROOT_FOLDER_ID]: { id: ROOT_FOLDER_ID, name: 'Galeri Utama', parentId: null, updatedAt: '2026-12-28T09:00:00Z' },
+        'demo_f1': { id: 'demo_f1', name: 'Dokumentasi Kegiatan 2026', parentId: ROOT_FOLDER_ID, updatedAt: '2026-12-27T14:20:00Z' },
+        'demo_f2': { id: 'demo_f2', name: 'Kunjungan & Rapat Koordinasi', parentId: ROOT_FOLDER_ID, updatedAt: '2026-12-25T10:15:00Z' },
+        'demo_f3': { id: 'demo_f3', name: 'Arsip Foto Lapangan', parentId: 'demo_f1', updatedAt: '2026-12-26T16:45:00Z' }
+      },
+      files: [
+        {
+          id: 'demo_img_1',
+          parentId: ROOT_FOLDER_ID,
+          name: 'Pembukaan_Rapat_Tahunan.jpg',
+          mimeType: 'image/jpeg',
+          size: 1450200,
+          updatedAt: '2026-12-28T08:30:00Z',
+          thumbnailUrl: makeSvgPhoto('Pembukaan Rapat Tahunan', 'Klik untuk Popup Preview • 1.45 MB', '#1d4ed8', '#0ea5e9'),
+          fullUrl: makeSvgPhoto('Pembukaan Rapat Tahunan', 'Popup Preview Resolusi Penuh • Mode Simulasi', '#1d4ed8', '#0ea5e9'),
+          downloadUrl: '#'
+        },
+        {
+          id: 'demo_img_2',
+          parentId: ROOT_FOLDER_ID,
+          name: 'Foto_Bersama_Tim_Utama.png',
+          mimeType: 'image/png',
+          size: 2180400,
+          updatedAt: '2026-12-27T11:15:00Z',
+          thumbnailUrl: makeSvgPhoto('Foto Bersama Tim Utama', 'Klik untuk Popup Preview • 2.18 MB', '#0f766e', '#14b8a6'),
+          fullUrl: makeSvgPhoto('Foto Bersama Tim Utama', 'Popup Preview Resolusi Penuh • Mode Simulasi', '#0f766e', '#14b8a6'),
+          downloadUrl: '#'
+        },
+        {
+          id: 'demo_img_3',
+          parentId: ROOT_FOLDER_ID,
+          name: 'Sesi_Workshop_Digital.jpg',
+          mimeType: 'image/jpeg',
+          size: 980100,
+          updatedAt: '2026-12-26T15:05:00Z',
+          thumbnailUrl: makeSvgPhoto('Sesi Workshop Digital', 'Klik untuk Popup Preview • 980 KB', '#4338ca', '#7c3aed'),
+          fullUrl: makeSvgPhoto('Sesi Workshop Digital', 'Popup Preview Resolusi Penuh • Mode Simulasi', '#4338ca', '#7c3aed'),
+          downloadUrl: '#'
+        },
+        {
+          id: 'demo_img_4',
+          parentId: 'demo_f1',
+          name: 'Inspeksi_Fasilitas_01.jpg',
+          mimeType: 'image/jpeg',
+          size: 1720000,
+          updatedAt: '2026-12-27T13:00:00Z',
+          thumbnailUrl: makeSvgPhoto('Inspeksi Fasilitas 01', 'Folder: Dokumentasi Kegiatan 2026', '#0369a1', '#38bdf8'),
+          fullUrl: makeSvgPhoto('Inspeksi Fasilitas 01', 'Folder: Dokumentasi Kegiatan 2026', '#0369a1', '#38bdf8'),
+          downloadUrl: '#'
+        }
+      ]
+    };
+
+    /* =========================================================================
+     * LAYER API (OTOMATIS MEMILIH LIVE GOOGLE APPS SCRIPT ATAU MODE SIMULASI)
+     * ========================================================================= */
+    function loadSavedApiUrl() {
+      let stored = '';
+      try {
+        stored = localStorage.getItem(STORAGE_KEY_API) || '';
+      } catch (e) {}
+      const url = (stored || DEFAULT_GAS_API_URL || '').trim();
+      state.apiUrl = isValidGasUrl(url) ? url : '';
+      state.isDemo = !state.apiUrl;
+      updateConnectionUI();
+    }
+
+    function updateConnectionUI() {
+      const badge = document.getElementById('modeBadge');
+      const banner = document.getElementById('demoBanner');
+      if (state.isDemo) {
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Mode Simulasi';
+        banner.classList.remove('hidden');
+      } else {
+        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Terhubung Aman';
+        banner.classList.add('hidden');
+      }
+    }
+
+    async function apiGet(params) {
+      if (state.isDemo) return demoApiHandler('GET', params);
+      const qs = new URLSearchParams({ ...params, appKey: APP_KEY }).toString();
+      const res = await fetch(`${state.apiUrl}?${qs}`, { method: 'GET', redirect: 'follow' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal menghubungi server Apps Script.`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Terjadi kesalahan pada server.');
+      return data;
+    }
+
+    async function apiPost(payload) {
+      if (state.isDemo) return demoApiHandler('POST', payload);
+      const bodyObj = {
+        ...payload,
+        appKey: APP_KEY,
+        clientId: state.clientId
+      };
+      // Content-Type text/plain menjaga request tetap CORS-simple (tanpa OPTIONS preflight)
+      const res = await fetch(state.apiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(bodyObj),
+        redirect: 'follow'
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}: Gagal mengirim permintaan ke Apps Script.`);
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Operasi gagal diproses oleh server.');
+      return data;
+    }
+
+    async function demoApiHandler(method, payload) {
+      await new Promise(r => setTimeout(r, 120));
+      const action = payload.action || 'list';
+
+      if (action === 'ping') return { ok: true, message: 'Mode Simulasi aktif' };
+
+      if (action === 'list') {
+        const fid = payload.folderId || ROOT_FOLDER_ID;
+        const curr = demoStore.folders[fid] || demoStore.folders[ROOT_FOLDER_ID];
+        const breadcrumbs = [];
+        let cursor = curr;
+        while (cursor) {
+          breadcrumbs.unshift({ id: cursor.id, name: cursor.name });
+          cursor = cursor.parentId ? demoStore.folders[cursor.parentId] : null;
+        }
+        const folders = Object.values(demoStore.folders).filter(f => f.parentId === curr.id);
+        const files = demoStore.files.filter(f => f.parentId === curr.id);
+        const totalSize = files.reduce((acc, f) => acc + (f.size || 0), 0);
+        return {
+          ok: true,
+          currentFolder: curr,
+          breadcrumbs,
+          folders,
+          files,
+          stats: { folderCount: folders.length, fileCount: files.length, totalSize }
+        };
+      }
+
+      if (action === 'verifyPassword') {
+        if (Date.now() < state.demoLockUntil) {
+          throw new Error('Terlalu banyak percobaan salah. Silakan tunggu beberapa menit.');
+        }
+        const hashed = await sha256HexBrowser(String(payload.password || '').trim());
+        if (hashed !== DEMO_ADMIN_SHA256) {
+          state.demoFailCount++;
+          if (state.demoFailCount >= 5) {
+            state.demoLockUntil = Date.now() + 10 * 60 * 1000;
+            state.demoFailCount = 0;
+            throw new Error('Password salah 5 kali berturut-turut. Dikunci sementara 10 menit.');
+          }
+          throw new Error(`Password salah. Sisa percobaan: ${5 - state.demoFailCount} kali.`);
+        }
+        state.demoFailCount = 0;
+        return { ok: true, adminToken: 'demo_tok_' + Date.now() };
+      }
+
+      if (action === 'logoutAdmin') {
+        return { ok: true };
+      }
+
+      if (action === 'createFolder') {
+        const name = (payload.name || '').trim();
+        const parentId = payload.parentId || ROOT_FOLDER_ID;
+        if (!name) throw new Error('Nama folder tidak boleh kosong.');
+        const dup = Object.values(demoStore.folders).find(
+          f => f.parentId === parentId && f.name.toLowerCase() === name.toLowerCase()
+        );
+        if (dup) throw new Error(`Folder "${name}" sudah ada di lokasi ini.`);
+        const id = 'demo_f_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        const folder = { id, name, parentId, updatedAt: new Date().toISOString() };
+        demoStore.folders[id] = folder;
+        return { ok: true, folder };
+      }
+
+      if (action === 'ensureFolderPath') {
+        let currId = payload.parentId || ROOT_FOLDER_ID;
+        const segs = payload.pathSegments || [];
+        for (const seg of segs) {
+          const clean = String(seg || '').trim();
+          if (!clean) continue;
+          let existing = Object.values(demoStore.folders).find(
+            f => f.parentId === currId && f.name.toLowerCase() === clean.toLowerCase()
+          );
+          if (!existing) {
+            const newId = 'demo_f_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            existing = { id: newId, name: clean, parentId: currId, updatedAt: new Date().toISOString() };
+            demoStore.folders[newId] = existing;
+          }
+          currId = existing.id;
+        }
+        return { ok: true, folderId: currId };
+      }
+
+      if (action === 'uploadFile') {
+        let targetId = payload.folderId || ROOT_FOLDER_ID;
+        if (Array.isArray(payload.pathSegments) && payload.pathSegments.length > 0) {
+          const ensured = await demoApiHandler('POST', {
+            action: 'ensureFolderPath',
+            parentId: targetId,
+            pathSegments: payload.pathSegments
+          });
+          targetId = ensured.folderId;
+        }
+        const id = 'demo_img_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const dataUrl = payload.base64Data.startsWith('data:')
+          ? payload.base64Data
+          : `data:${payload.mimeType || 'image/jpeg'};base64,${payload.base64Data}`;
+        const approxSize = Math.round((payload.base64Data.length * 3) / 4);
+        const fileObj = {
+          id,
+          parentId: targetId,
+          name: payload.fileName,
+          mimeType: payload.mimeType || 'image/jpeg',
+          size: approxSize,
+          updatedAt: new Date().toISOString(),
+          thumbnailUrl: dataUrl,
+          fullUrl: dataUrl,
+          downloadUrl: dataUrl
+        };
+        demoStore.files.unshift(fileObj);
+        return { ok: true, file: fileObj };
+      }
+
+      if (action === 'renameFolder') {
+        if (!payload.adminToken) throw new Error('Otorisasi Admin diperlukan.');
+        const f = demoStore.folders[payload.folderId];
+        if (!f) throw new Error('Folder tidak ditemukan.');
+        f.name = payload.newName.trim();
+        f.updatedAt = new Date().toISOString();
+        return { ok: true, folder: f };
+      }
+
+      if (action === 'deleteItems') {
+        if (!payload.adminToken) throw new Error('Otorisasi Admin diperlukan.');
+        const items = payload.items || [];
+        let deletedCount = 0;
+        for (const item of items) {
+          if (item.type === 'folder' && demoStore.folders[item.id] && item.id !== ROOT_FOLDER_ID) {
+            delete demoStore.folders[item.id];
+            demoStore.files = demoStore.files.filter(fl => fl.parentId !== item.id);
+            deletedCount++;
+          } else if (item.type === 'file') {
+            const before = demoStore.files.length;
+            demoStore.files = demoStore.files.filter(fl => fl.id !== item.id);
+            if (demoStore.files.length < before) deletedCount++;
+          }
+        }
+        return { ok: true, deletedCount, message: `${deletedCount} item berhasil dihapus.` };
+      }
+
+      throw new Error('Aksi tidak dikenali.');
+    }
+
+    /* =========================================================================
+     * LOAD & RENDER ISI FOLDER
+     * ========================================================================= */
+    async function loadFolder(folderId = state.currentFolderId) {
+      state.currentFolderId = folderId;
+      state.selectedKeys.clear();
+      updateSelectionUI();
+
+      showElement('loadingState', true);
+      showElement('errorState', false);
+      showElement('foldersSection', false);
+      showElement('photosSection', false);
+      showElement('emptyState', false);
+
+      try {
+        const data = await apiGet({ action: 'list', folderId });
+        state.breadcrumbs = data.breadcrumbs || [{ id: ROOT_FOLDER_ID, name: 'Galeri Utama' }];
+        state.folders = data.folders || [];
+        state.files = data.files || [];
+
+        renderBreadcrumbs();
+        renderContent();
+      } catch (err) {
+        document.getElementById('errorMessage').textContent = err.message || 'Tidak dapat terhubung ke Google Drive.';
+        showElement('errorState', true);
+      } finally {
+        showElement('loadingState', false);
+      }
+    }
+
+    function renderBreadcrumbs() {
+      const nav = document.getElementById('breadcrumbNav');
+      nav.innerHTML = '';
+
+      state.breadcrumbs.forEach((crumb, idx) => {
+        const isLast = idx === state.breadcrumbs.length - 1;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = isLast
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 font-semibold text-xs sm:text-sm'
+          : 'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-blue-700 font-medium text-xs sm:text-sm transition-colors';
+
+        btn.innerHTML = idx === 0
+          ? `<i data-lucide="hard-drive" class="w-3.5 h-3.5 text-blue-600"></i><span>${escapeHtml(crumb.name)}</span>`
+          : `<span>${escapeHtml(crumb.name)}</span>`;
+
+        if (!isLast) {
+          btn.addEventListener('click', () => loadFolder(crumb.id));
+        }
+        nav.appendChild(btn);
+
+        if (!isLast) {
+          const sep = document.createElement('i');
+          sep.setAttribute('data-lucide', 'chevron-right');
+          sep.className = 'w-3.5 h-3.5 text-slate-400 shrink-0';
+          nav.appendChild(sep);
+        }
+      });
+
+      lucide.createIcons();
+    }
+
+    function getFilteredAndSorted() {
+      const q = state.searchQuery.trim().toLowerCase();
+      let folders = state.folders.filter(f => !q || f.name.toLowerCase().includes(q));
+      let files = state.files.filter(f => !q || f.name.toLowerCase().includes(q));
+
+      const sortFn = (a, b) => {
+        if (state.sortBy === 'name_asc') return a.name.localeCompare(b.name, 'id', { sensitivity: 'base' });
+        if (state.sortBy === 'name_desc') return b.name.localeCompare(a.name, 'id', { sensitivity: 'base' });
+        if (state.sortBy === 'size_desc') return (b.size || 0) - (a.size || 0);
+        return new Date(b.updatedAt || 0).getTime() - new Date(a.updatedAt || 0).getTime();
+      };
+
+      folders = [...folders].sort((a, b) =>
+        state.sortBy === 'name_desc'
+          ? b.name.localeCompare(a.name, 'id', { sensitivity: 'base' })
+          : a.name.localeCompare(b.name, 'id', { sensitivity: 'base' })
+      );
+      files = [...files].sort(sortFn);
+      return { folders, files };
+    }
+
+    function renderContent() {
+      const { folders, files } = getFilteredAndSorted();
+
+      document.getElementById('statFolders').textContent = folders.length;
+      document.getElementById('statFiles').textContent = files.length;
+      const totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+      document.getElementById('statSize').textContent = formatBytes(totalBytes);
+
+      const isEmpty = folders.length === 0 && files.length === 0;
+      showElement('emptyState', isEmpty);
+      showElement('foldersSection', folders.length > 0);
+      showElement('photosSection', files.length > 0);
+
+      // Render Folders
+      document.getElementById('folderSectionCount').textContent = folders.length;
+      const fContainer = document.getElementById('foldersContainer');
+      fContainer.innerHTML = '';
+
+      folders.forEach(folder => {
+        const key = `folder:${folder.id}`;
+        const selected = state.selectedKeys.has(key);
+
+        const card = document.createElement('div');
+        card.className = `group relative flex items-center justify-between gap-2 p-3.5 rounded-2xl border transition-all cursor-pointer bg-white ${
+          selected
+            ? 'border-blue-500 ring-2 ring-blue-100 bg-blue-50/40'
+            : 'border-slate-200/90 hover:border-blue-300 hover:shadow-sm'
+        }`;
+
+        card.innerHTML = `
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            ${state.selectMode ? `
+              <input type="checkbox" ${selected ? 'checked' : ''} class="folder-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0" />
+            ` : ''}
+            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
+              <i data-lucide="folder" class="w-5 h-5 fill-amber-200/70"></i>
+            </div>
+            <div class="min-w-0">
+              <p class="text-sm font-semibold text-slate-800 truncate" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</p>
+              <p class="text-[11px] text-slate-400 truncate">${formatDate(folder.updatedAt)}</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0 ${state.selectMode ? 'hidden' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'} transition-opacity">
+            <button type="button" class="btn-rename-folder p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama Folder (Kunci Admin)">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" class="btn-delete-folder p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Folder (Kunci Admin)">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `;
+
+        card.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-rename-folder') || e.target.closest('.btn-delete-folder')) return;
+          if (state.selectMode) {
+            toggleSelectKey(key);
+          } else {
+            loadFolder(folder.id);
+          }
+        });
+
+        const renameBtn = card.querySelector('.btn-rename-folder');
+        if (renameBtn) {
+          renameBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            requestAdminAction('Edit nama folder memerlukan kunci password admin.', () => {
+              openFolderModal('rename', folder);
+            });
+          });
+        }
+
+        const delBtn = card.querySelector('.btn-delete-folder');
+        if (delBtn) {
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            requestAdminAction('Menghapus folder memerlukan kunci password admin.', () => {
+              openDeleteConfirm([{ id: folder.id, type: 'folder', name: folder.name }]);
+            });
+          });
+        }
+
+        fContainer.appendChild(card);
+      });
+
+      // Render Photos
+      document.getElementById('photoSectionCount').textContent = files.length;
+      const pContainer = document.getElementById('photosContainer');
+      pContainer.innerHTML = '';
+
+      if (state.viewMode === 'grid') {
+        pContainer.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4';
+        files.forEach((file, index) => {
+          pContainer.appendChild(createPhotoGridCard(file, index, files));
+        });
+      } else {
+        pContainer.className = 'bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden';
+        files.forEach((file, index) => {
+          pContainer.appendChild(createPhotoListRow(file, index, files));
+        });
+      }
+
+      lucide.createIcons();
+    }
+
+    function createPhotoGridCard(file, index, currentList) {
+      const key = `file:${file.id}`;
+      const selected = state.selectedKeys.has(key);
+      const safeThumb = isSafeImageUrl(file.thumbnailUrl) ? file.thumbnailUrl : '';
+
+      const card = document.createElement('div');
+      card.className = `photo-card group relative rounded-2xl overflow-hidden bg-white border transition-all cursor-pointer ${
+        selected
+          ? 'border-blue-500 ring-2 ring-blue-200'
+          : 'border-slate-200/90 hover:border-blue-300 hover:shadow-md'
+      }`;
+
+      card.innerHTML = `
+        <div class="relative aspect-[4/3] bg-slate-100 overflow-hidden">
+          <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(file.name)}" loading="lazy"
+            class="photo-card-img w-full h-full object-cover" />
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-900/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+
+          <!-- Checkbox Overlay -->
+          <div class="absolute top-2 left-2 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
+            <button type="button" class="btn-toggle-chk w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs transition-colors ${
+              selected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white/90 border-slate-300 text-transparent hover:border-blue-500'
+            }" title="Pilih Foto">
+              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- Quick Delete Button -->
+          ${!state.selectMode ? `
+            <button type="button" class="btn-del-photo absolute top-2 right-2 z-10 w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-red-600 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all" title="Hapus Foto (Kunci Admin)">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          ` : ''}
+        </div>
+        <div class="p-2.5">
+          <p class="text-xs font-semibold text-slate-800 truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</p>
+          <div class="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
+            <span>${formatBytes(file.size)}</span>
+            <span>${formatDateShort(file.updatedAt)}</span>
+          </div>
+        </div>
+      `;
+
+      attachImageFallback(card.querySelector('img'), file.id);
+
+      card.querySelector('.btn-toggle-chk').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!state.selectMode) setSelectMode(true);
+        toggleSelectKey(key);
+      });
+
+      const delBtn = card.querySelector('.btn-del-photo');
+      if (delBtn) {
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          requestAdminAction('Menghapus foto memerlukan kunci password admin.', () => {
+            openDeleteConfirm([{ id: file.id, type: 'file', name: file.name }]);
+          });
+        });
+      }
+
+      card.addEventListener('click', () => {
+        if (state.selectMode) {
+          toggleSelectKey(key);
+        } else {
+          openLightbox(index, currentList);
+        }
+      });
+
+      return card;
+    }
+
+    function createPhotoListRow(file, index, currentList) {
+      const key = `file:${file.id}`;
+      const selected = state.selectedKeys.has(key);
+      const safeThumb = isSafeImageUrl(file.thumbnailUrl) ? file.thumbnailUrl : '';
+
+      const row = document.createElement('div');
+      row.className = `flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
+        selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+      }`;
+
+      row.innerHTML = `
+        <div class="flex items-center gap-3 min-w-0 flex-1">
+          ${state.selectMode ? `
+            <input type="checkbox" ${selected ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-blue-600 shrink-0" />
+          ` : ''}
+          <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(file.name)}" loading="lazy"
+            class="w-11 h-11 rounded-lg object-cover bg-slate-100 border border-slate-200 shrink-0" />
+          <div class="min-w-0">
+            <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(file.name)}</p>
+            <p class="text-xs text-slate-400">${formatBytes(file.size)} • ${formatDate(file.updatedAt)}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" class="btn-view-list p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Lihat Popup Preview">
+            <i data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+          <button type="button" class="btn-del-list p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Foto (Kunci Admin)">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `;
+
+      attachImageFallback(row.querySelector('img'), file.id);
+
+      row.querySelector('.btn-view-list').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openLightbox(index, currentList);
+      });
+
+      row.querySelector('.btn-del-list').addEventListener('click', (e) => {
+        e.stopPropagation();
+        requestAdminAction('Menghapus foto memerlukan kunci password admin.', () => {
+          openDeleteConfirm([{ id: file.id, type: 'file', name: file.name }]);
+        });
+      });
+
+      row.addEventListener('click', () => {
+        if (state.selectMode) {
+          toggleSelectKey(key);
+        } else {
+          openLightbox(index, currentList);
+        }
+      });
+
+      return row;
+    }
+
+    function attachImageFallback(imgEl, fileId) {
+      if (!imgEl || state.isDemo) return;
+      let triedProxy = false;
+      imgEl.addEventListener('error', async () => {
+        if (triedProxy) return;
+        triedProxy = true;
+        try {
+          const res = await apiGet({ action: 'getImage', fileId });
+          if (res.dataUrl && isSafeImageUrl(res.dataUrl)) imgEl.src = res.dataUrl;
+        } catch (e) {
+          imgEl.src = makeSvgPhoto('Pratinjau Tidak Tersedia', 'Gagal memuat gambar dari Drive', '#475569', '#334155');
+        }
+      });
+    }
+
+    /* =========================================================================
+     * MULTI-SELECT & KEAMANAN SESI ADMIN (AUTO-LOCK IDLE 15 MENIT)
+     * ========================================================================= */
+    function setSelectMode(enabled) {
+      state.selectMode = enabled;
+      if (!enabled) state.selectedKeys.clear();
+      const btn = document.getElementById('btnSelectMode');
+      if (enabled) {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-blue-300 bg-blue-50 text-blue-700';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+      }
+      updateSelectionUI();
+      renderContent();
+    }
+
+    function toggleSelectKey(key) {
+      if (state.selectedKeys.has(key)) {
+        state.selectedKeys.delete(key);
+      } else {
+        state.selectedKeys.add(key);
+      }
+      updateSelectionUI();
+      renderContent();
+    }
+
+    function updateSelectionUI() {
+      const bar = document.getElementById('selectionBar');
+      const count = state.selectedKeys.size;
+      if (count > 0) {
+        document.getElementById('selectedCountBadge').textContent = `${count} item dipilih`;
+        bar.classList.remove('hidden');
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    function resetAdminIdleTimer() {
+      if (state.adminIdleTimer) clearTimeout(state.adminIdleTimer);
+      if (!state.adminToken) return;
+      state.adminIdleTimer = setTimeout(() => {
+        lockAdminSession('Sesi Admin dikunci otomatis karena tidak aktif 15 menit.');
+      }, ADMIN_IDLE_TIMEOUT_MS);
+    }
+
+    async function lockAdminSession(message = 'Sesi Admin dikunci kembali.') {
+      const oldToken = state.adminToken;
+      state.adminToken = '';
+      if (state.adminIdleTimer) clearTimeout(state.adminIdleTimer);
+      updateAdminLockUI();
+      if (oldToken && !state.isDemo) {
+        try { await apiPost({ action: 'logoutAdmin', adminToken: oldToken }); } catch (e) {}
+      }
+      if (message) showToast(message, 'info');
+    }
+
+    function updateAdminLockUI() {
+      const btn = document.getElementById('btnAdminLock');
+      if (state.adminToken) {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100';
+        btn.innerHTML = '<i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i><span class="hidden md:inline">Admin Terbuka</span>';
+      } else {
+        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border transition-colors bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100';
+        btn.innerHTML = '<i data-lucide="shield" class="w-3.5 h-3.5 text-slate-500"></i><span class="hidden md:inline">Admin Terkunci</span>';
+      }
+      lucide.createIcons();
+    }
+
+    function requestAdminAction(reasonText, callback) {
+      if (state.adminToken) {
+        resetAdminIdleTimer();
+        callback();
+        return;
+      }
+      state.pendingAuthCallback = callback;
+      document.getElementById('passwordModalDesc').textContent = reasonText;
+      document.getElementById('passwordInput').value = '';
+      showElement('passwordError', false);
+      showElement('passwordModal', true);
+      setTimeout(() => document.getElementById('passwordInput').focus(), 50);
+    }
+
+    /* =========================================================================
+     * UPLOAD ENGINE (VALIDASI CLIENT-SIDE + MULTIPLE PHOTOS + FOLDER UPLOAD)
+     * ========================================================================= */
+    function isSafeClientImageFile(file) {
+      const name = (file.name || '').toLowerCase();
+      const mime = (file.type || '').toLowerCase();
+      if (mime.includes('svg') || name.endsWith('.svg') || name.endsWith('.svgz')) return false;
+      if (file.size > MAX_FILE_SIZE_BYTES) return false;
+      if (mime && ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp', 'image/bmp', 'image/heic', 'image/heif', 'image/avif'].includes(mime)) {
+        return true;
+      }
+      return /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i.test(name);
+    }
+
+    async function processUploadFiles(fileList, isFolderUpload = false) {
+      if (state.isUploading) {
+        showToast('Proses unggah sebelumnya masih berjalan.', 'warning');
+        return;
+      }
+
+      const rawFiles = Array.from(fileList || []);
+      const imageFiles = rawFiles.filter(isSafeClientImageFile);
+
+      if (imageFiles.length === 0) {
+        showToast('Tidak ada foto valid (maks 20 MB, format JPG/PNG/WebP/GIF/BMP/HEIC).', 'warning');
+        return;
+      }
+
+      const skipped = rawFiles.length - imageFiles.length;
+      if (skipped > 0) {
+        showToast(`${skipped} file non-gambar/SVG/terlalu besar dilewati demi keamanan.`, 'info');
+      }
+
+      state.isUploading = true;
+      const panel = document.getElementById('uploadPanel');
+      const queueList = document.getElementById('uploadQueueList');
+      const bar = document.getElementById('uploadOverallBar');
+      const summary = document.getElementById('uploadSummaryText');
+      const title = document.getElementById('uploadPanelTitle');
+
+      panel.classList.remove('hidden');
+      queueList.innerHTML = '';
+      bar.style.width = '0%';
+      title.textContent = isFolderUpload
+        ? `Mengunggah Folder (${imageFiles.length} foto)...`
+        : `Mengunggah ${imageFiles.length} foto...`;
+
+      const optimize = document.getElementById('chkOptimizeImage').checked;
+      let doneCount = 0;
+      let successCount = 0;
+      let failCount = 0;
+      const folderCache = {};
+
+      const rowEls = imageFiles.map((file) => {
+        const displayPath = isFolderUpload && file.webkitRelativePath ? file.webkitRelativePath : file.name;
+        const row = document.createElement('div');
+        row.className = 'py-2 flex items-center justify-between gap-2';
+        row.innerHTML = `
+          <span class="truncate text-slate-700 font-medium">${escapeHtml(displayPath)}</span>
+          <span class="status-badge text-[11px] font-semibold text-slate-400 shrink-0">Menunggu</span>
+        `;
+        queueList.appendChild(row);
+        return row;
+      });
+
+      if (isFolderUpload) {
+        const uniquePaths = new Set();
+        imageFiles.forEach(f => {
+          const rel = f.webkitRelativePath || '';
+          const parts = rel.split('/').filter(Boolean);
+          parts.pop();
+          if (parts.length > 0) uniquePaths.add(parts.join('/'));
+        });
+
+        for (const p of uniquePaths) {
+          try {
+            const res = await apiPost({
+              action: 'ensureFolderPath',
+              parentId: state.currentFolderId,
+              pathSegments: p.split('/')
+            });
+            folderCache[p] = res.folderId;
+          } catch (e) {}
+        }
+      }
+
+      const concurrency = 2;
+      let cursor = 0;
+
+      async function worker() {
+        while (cursor < imageFiles.length) {
+          const idx = cursor++;
+          const file = imageFiles[idx];
+          const badge = rowEls[idx].querySelector('.status-badge');
+          badge.className = 'status-badge text-[11px] font-semibold text-blue-600 shrink-0';
+          badge.textContent = 'Mengunggah...';
+
+          try {
+            const prepared = await prepareImagePayload(file, optimize);
+            let targetFolderId = state.currentFolderId;
+            let pathSegments = [];
+
+            if (isFolderUpload && file.webkitRelativePath) {
+              const parts = file.webkitRelativePath.split('/').filter(Boolean);
+              parts.pop();
+              const key = parts.join('/');
+              if (key && folderCache[key]) {
+                targetFolderId = folderCache[key];
+              } else {
+                pathSegments = parts;
+              }
+            }
+
+            await apiPost({
+              action: 'uploadFile',
+              folderId: targetFolderId,
+              pathSegments,
+              fileName: prepared.fileName,
+              mimeType: prepared.mimeType,
+              base64Data: prepared.base64Data
+            });
+
+            successCount++;
+            badge.className = 'status-badge text-[11px] font-semibold text-emerald-600 shrink-0';
+            badge.textContent = 'Berhasil';
+          } catch (err) {
+            failCount++;
+            badge.className = 'status-badge text-[11px] font-semibold text-red-600 shrink-0';
+            badge.textContent = 'Gagal';
+            badge.title = err.message || 'Gagal diunggah';
+          } finally {
+            doneCount++;
+            const pct = Math.round((doneCount / imageFiles.length) * 100);
+            bar.style.width = pct + '%';
+            summary.textContent = `${doneCount} / ${imageFiles.length} (${pct}%)`;
+          }
+        }
+      }
+
+      await Promise.all(Array.from({ length: Math.min(concurrency, imageFiles.length) }, worker));
+
+      state.isUploading = false;
+      title.textContent = failCount === 0
+        ? `Selesai! ${successCount} foto berhasil diunggah.`
+        : `Selesai: ${successCount} berhasil, ${failCount} gagal.`;
+
+      showToast(
+        failCount === 0
+          ? `${successCount} foto berhasil diunggah ke Google Drive.`
+          : `${successCount} berhasil, ${failCount} gagal diunggah.`,
+        failCount === 0 ? 'success' : 'warning'
+      );
+
+      await loadFolder(state.currentFolderId);
+      setTimeout(() => {
+        if (!state.isUploading) panel.classList.add('hidden');
+      }, 3500);
+    }
+
+    function prepareImagePayload(file, optimize) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file lokal.'));
+        reader.onload = () => {
+          const rawDataUrl = reader.result;
+          if (!optimize || /gif/i.test(file.type) || file.size < 500 * 1024) {
+            return resolve({
+              fileName: file.name,
+              mimeType: file.type || 'image/jpeg',
+              base64Data: rawDataUrl
+            });
+          }
+
+          const img = new Image();
+          img.onerror = () => resolve({
+            fileName: file.name,
+            mimeType: file.type || 'image/jpeg',
+            base64Data: rawDataUrl
+          });
+          img.onload = () => {
+            const maxDim = 2048;
+            let { width, height } = img;
+            if (width > maxDim || height > maxDim) {
+              const ratio = Math.min(maxDim / width, maxDim / height);
+              width = Math.round(width * ratio);
+              height = Math.round(height * ratio);
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+            const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+            const compressed = canvas.toDataURL(outMime, 0.86);
+            resolve({
+              fileName: file.name,
+              mimeType: outMime,
+              base64Data: compressed.length < rawDataUrl.length ? compressed : rawDataUrl
+            });
+          };
+          img.src = rawDataUrl;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    /* =========================================================================
+     * MODALS: FOLDER, DELETE, LIGHTBOX POPUP, SETTINGS
+     * ========================================================================= */
+    function openFolderModal(mode, folder = null) {
+      state.folderModalMode = mode;
+      state.folderModalTargetId = folder ? folder.id : null;
+      document.getElementById('folderModalTitle').textContent = mode === 'create' ? 'Buat Folder Baru' : 'Edit Nama Folder';
+      const input = document.getElementById('folderNameInput');
+      input.value = folder ? folder.name : '';
+      showElement('folderModal', true);
+      setTimeout(() => { input.focus(); input.select(); }, 50);
+    }
+
+    function openDeleteConfirm(items) {
+      state.pendingDeleteItems = items;
+      document.getElementById('deleteModalMessage').textContent =
+        `Anda akan menghapus ${items.length} item terpilih dari Google Drive.`;
+      const preview = document.getElementById('deleteItemsPreview');
+      preview.innerHTML = items.map(it => `
+        <div class="flex items-center gap-2">
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${it.type === 'folder' ? 'bg-amber-100 text-amber-800' : 'bg-blue-100 text-blue-800'}">${it.type === 'folder' ? 'Folder' : 'Foto'}</span>
+          <span class="truncate">${escapeHtml(it.name)}</span>
+        </div>
+      `).join('');
+      showElement('deleteModal', true);
+    }
+
+    let lightboxList = [];
+    function openLightbox(index, list) {
+      lightboxList = list || [];
+      state.lightboxIndex = index;
+      state.lightboxZoom = 1;
+      state.lightboxRotation = 0;
+      renderLightbox();
+      showElement('lightboxModal', true);
+    }
+
+    function applyLightboxTransform() {
+      const img = document.getElementById('lightboxImg');
+      img.style.transform = `scale(${state.lightboxZoom}) rotate(${state.lightboxRotation}deg)`;
+      img.style.cursor = state.lightboxZoom > 1 ? 'zoom-out' : 'zoom-in';
+    }
+
+    function renderLightbox() {
+      const file = lightboxList[state.lightboxIndex];
+      if (!file) return;
+      document.getElementById('lightboxTitle').textContent = file.name;
+      document.getElementById('lightboxMeta').textContent =
+        `${state.lightboxIndex + 1} / ${lightboxList.length} • ${formatBytes(file.size)} • ${formatDate(file.updatedAt)}`;
+
+      const img = document.getElementById('lightboxImg');
+      const fullSrc = file.fullUrl || file.thumbnailUrl;
+      img.src = isSafeImageUrl(fullSrc) ? fullSrc : '';
+      applyLightboxTransform();
+      attachImageFallback(img, file.id);
+
+      const dl = document.getElementById('lightboxDownload');
+      dl.href = isSafeImageUrl(file.downloadUrl || fullSrc) ? (file.downloadUrl || fullSrc) : '#';
+      dl.setAttribute('download', file.name);
+    }
+
+    /* =========================================================================
+     * UTILITIES & TOAST
+     * ========================================================================= */
+    function showElement(id, visible) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.toggle('hidden', !visible);
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        success: 'bg-emerald-600 text-white',
+        error: 'bg-red-600 text-white',
+        warning: 'bg-amber-500 text-white',
+        info: 'bg-slate-900 text-white'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-3 animate-fade-in ${colors[type] || colors.info}`;
+      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => toast.remove(), 260);
+      }, 3200);
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes || bytes <= 0) return '0 KB';
+      const units = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+      return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '-';
+      try {
+        return new Date(iso).toLocaleDateString('id-ID', {
+          day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+        });
+      } catch (e) { return '-'; }
+    }
+
+    function formatDateShort(iso) {
+      if (!iso) return '-';
+      try {
+        return new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+      } catch (e) { return '-'; }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /* =========================================================================
+     * EVENT LISTENERS INITIALIZATION
+     * ========================================================================= */
+    function initEvents() {
+      document.getElementById('btnRefresh').addEventListener('click', () => loadFolder(state.currentFolderId));
+      document.getElementById('btnRetryLoad').addEventListener('click', () => loadFolder(state.currentFolderId));
+
+      const openSettings = () => {
+        document.getElementById('apiUrlInput').value = state.apiUrl;
+        showElement('settingsModal', true);
+      };
+      document.getElementById('btnSettings').addEventListener('click', openSettings);
+      document.getElementById('btnOpenSettingsBanner').addEventListener('click', openSettings);
+      document.getElementById('btnFixApi').addEventListener('click', openSettings);
+      document.getElementById('btnCloseSettings').addEventListener('click', () => showElement('settingsModal', false));
+      document.getElementById('btnCancelSettings').addEventListener('click', () => showElement('settingsModal', false));
+
+      document.getElementById('btnTestConnection').addEventListener('click', async () => {
+        const url = document.getElementById('apiUrlInput').value.trim();
+        if (!url) {
+          showToast('URL kosong — aplikasi menggunakan Mode Simulasi.', 'info');
+          return;
+        }
+        if (!isValidGasUrl(url)) {
+          showToast('URL tidak valid! Harus berupa https://script.google.com/macros/s/.../exec', 'error');
+          return;
+        }
+        try {
+          const qs = new URLSearchParams({ action: 'ping', appKey: APP_KEY }).toString();
+          const res = await fetch(`${url}?${qs}`, { method: 'GET', redirect: 'follow' });
+          const data = await res.json();
+          if (data.ok) {
+            showToast(`Terhubung Aman! Root: ${data.rootFolder ? data.rootFolder.name : 'OK'}`, 'success');
+          } else {
+            showToast(data.error || 'Respon server tidak valid.', 'error');
+          }
+        } catch (err) {
+          showToast('Gagal terhubung. Pastikan URL Deploy benar, akses "Anyone", dan APP_KEY cocok.', 'error');
+        }
+      });
+
+      document.getElementById('settingsForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const url = document.getElementById('apiUrlInput').value.trim();
+        if (url && !isValidGasUrl(url)) {
+          showToast('URL ditolak! Hanya URL resmi Google Apps Script (/exec) yang diizinkan.', 'error');
+          return;
+        }
+        try { localStorage.setItem(STORAGE_KEY_API, url); } catch (err) {}
+        loadSavedApiUrl();
+        showElement('settingsModal', false);
+        showToast(state.isDemo ? 'Beralih ke Mode Simulasi.' : 'URL Apps Script disimpan! Memuat Google Drive...', 'success');
+        loadFolder(ROOT_FOLDER_ID);
+      });
+
+      // Admin Lock button
+      document.getElementById('btnAdminLock').addEventListener('click', () => {
+        if (state.adminToken) {
+          lockAdminSession('Sesi Admin dikunci kembali.');
+        } else {
+          requestAdminAction('Buka kunci sesi Admin untuk edit dan hapus item.', () => {
+            showToast('Kunci Admin terbuka (otomatis terkunci jika idle 15 menit).', 'success');
+          });
+        }
+      });
+
+      // Password Modal
+      document.getElementById('btnClosePasswordModal').addEventListener('click', () => showElement('passwordModal', false));
+      document.getElementById('btnCancelPassword').addEventListener('click', () => showElement('passwordModal', false));
+      document.getElementById('passwordForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const pwd = document.getElementById('passwordInput').value.trim();
+        const errEl = document.getElementById('passwordError');
+        const submitBtn = document.getElementById('btnSubmitPassword');
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Memeriksa...';
+        showElement('passwordError', false);
+
+        try {
+          const res = await apiPost({ action: 'verifyPassword', password: pwd });
+          document.getElementById('passwordInput').value = '';
+          state.adminToken = res.adminToken || 'verified';
+          updateAdminLockUI();
+          resetAdminIdleTimer();
+          showElement('passwordModal', false);
+          if (typeof state.pendingAuthCallback === 'function') {
+            const cb = state.pendingAuthCallback;
+            state.pendingAuthCallback = null;
+            cb();
+          }
+        } catch (err) {
+          errEl.textContent = err.message || 'Password salah.';
+          showElement('passwordError', true);
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Verifikasi';
+        }
+      });
+
+      // Create / Rename Folder Modal
+      document.getElementById('btnNewFolder').addEventListener('click', () => openFolderModal('create'));
+      document.getElementById('btnEmptyNewFolder').addEventListener('click', () => openFolderModal('create'));
+      document.getElementById('btnCloseFolderModal').addEventListener('click', () => showElement('folderModal', false));
+      document.getElementById('btnCancelFolderModal').addEventListener('click', () => showElement('folderModal', false));
+
+      document.getElementById('folderModalForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('folderNameInput').value.trim();
+        if (!name) return;
+
+        const btn = document.getElementById('btnSubmitFolderModal');
+        btn.disabled = true;
+        btn.textContent = 'Menyimpan...';
+
+        try {
+          if (state.folderModalMode === 'create') {
+            await apiPost({ action: 'createFolder', parentId: state.currentFolderId, name });
+            showToast(`Folder "${name}" berhasil dibuat.`, 'success');
+          } else {
+            await apiPost({
+              action: 'renameFolder',
+              folderId: state.folderModalTargetId,
+              newName: name,
+              adminToken: state.adminToken
+            });
+            resetAdminIdleTimer();
+            showToast(`Nama folder diubah menjadi "${name}".`, 'success');
+          }
+          showElement('folderModal', false);
+          await loadFolder(state.currentFolderId);
+        } catch (err) {
+          if (/kedaluwarsa|Otorisasi/i.test(err.message || '')) {
+            lockAdminSession('');
+          }
+          showToast(err.message || 'Gagal menyimpan folder.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Simpan';
+        }
+      });
+
+      // Delete Modal
+      document.getElementById('btnCancelDelete').addEventListener('click', () => showElement('deleteModal', false));
+      document.getElementById('btnConfirmDelete').addEventListener('click', async () => {
+        const btn = document.getElementById('btnConfirmDelete');
+        btn.disabled = true;
+        btn.textContent = 'Menghapus...';
+        try {
+          const res = await apiPost({
+            action: 'deleteItems',
+            items: state.pendingDeleteItems.map(i => ({ id: i.id, type: i.type })),
+            adminToken: state.adminToken
+          });
+          resetAdminIdleTimer();
+          showElement('deleteModal', false);
+          showElement('lightboxModal', false);
+          showToast(res.message || 'Item berhasil dihapus.', 'success');
+          setSelectMode(false);
+          await loadFolder(state.currentFolderId);
+        } catch (err) {
+          if (/kedaluwarsa|Otorisasi/i.test(err.message || '')) {
+            lockAdminSession('');
+          }
+          showToast(err.message || 'Gagal menghapus item.', 'error');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Ya, Hapus';
+        }
+      });
+
+      // Upload buttons & Drag-and-Drop
+      const inputMultiple = document.getElementById('inputMultiplePhotos');
+      const inputFolder = document.getElementById('inputFolderUpload');
+      document.getElementById('btnUploadPhotos').addEventListener('click', () => inputMultiple.click());
+      document.getElementById('btnEmptyUpload').addEventListener('click', () => inputMultiple.click());
+      document.getElementById('btnUploadFolder').addEventListener('click', () => inputFolder.click());
+
+      inputMultiple.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          processUploadFiles(e.target.files, false);
+          e.target.value = '';
+        }
+      });
+
+      inputFolder.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          processUploadFiles(e.target.files, true);
+          e.target.value = '';
+        }
+      });
+
+      const dropZone = document.getElementById('dropZone');
+      dropZone.addEventListener('click', () => inputMultiple.click());
+      ['dragenter', 'dragover'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drop-active');
+        });
+      });
+      ['dragleave', 'drop'].forEach(evt => {
+        dropZone.addEventListener(evt, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drop-active');
+        });
+      });
+      dropZone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+          processUploadFiles(e.dataTransfer.files, false);
+        }
+      });
+
+      // Search, Sort, View Mode
+      document.getElementById('searchInput').addEventListener('input', (e) => {
+        state.searchQuery = e.target.value;
+        renderContent();
+      });
+      document.getElementById('sortSelect').addEventListener('change', (e) => {
+        state.sortBy = e.target.value;
+        renderContent();
+      });
+
+      document.getElementById('btnViewGrid').addEventListener('click', () => {
+        state.viewMode = 'grid';
+        document.getElementById('btnViewGrid').className = 'p-1.5 rounded-lg bg-white text-blue-600 shadow-xs';
+        document.getElementById('btnViewList').className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800';
+        renderContent();
+      });
+      document.getElementById('btnViewList').addEventListener('click', () => {
+        state.viewMode = 'list';
+        document.getElementById('btnViewList').className = 'p-1.5 rounded-lg bg-white text-blue-600 shadow-xs';
+        document.getElementById('btnViewGrid').className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800';
+        renderContent();
+      });
+
+      // Selection Mode
+      document.getElementById('btnSelectMode').addEventListener('click', () => setSelectMode(!state.selectMode));
+      document.getElementById('btnCancelSelection').addEventListener('click', () => setSelectMode(false));
+
+      document.getElementById('btnSelectAll').addEventListener('click', () => {
+        const { folders, files } = getFilteredAndSorted();
+        const total = folders.length + files.length;
+        if (state.selectedKeys.size === total) {
+          state.selectedKeys.clear();
+        } else {
+          folders.forEach(f => state.selectedKeys.add(`folder:${f.id}`));
+          files.forEach(f => state.selectedKeys.add(`file:${f.id}`));
+        }
+        updateSelectionUI();
+        renderContent();
+      });
+
+      document.getElementById('btnDeleteSelected').addEventListener('click', () => {
+        if (state.selectedKeys.size === 0) return;
+        const items = [];
+        state.selectedKeys.forEach(k => {
+          const [type, id] = k.split(':');
+          if (type === 'folder') {
+            const f = state.folders.find(x => x.id === id);
+            if (f) items.push({ id, type: 'folder', name: f.name });
+          } else {
+            const f = state.files.find(x => x.id === id);
+            if (f) items.push({ id, type: 'file', name: f.name });
+          }
+        });
+        if (items.length === 0) return;
+        requestAdminAction(`Menghapus ${items.length} item terpilih memerlukan kunci password admin.`, () => {
+          openDeleteConfirm(items);
+        });
+      });
+
+      // Lightbox Controls (Popup Preview Foto Tanpa Tab Baru)
+      document.getElementById('btnCloseLightbox').addEventListener('click', () => showElement('lightboxModal', false));
+      document.getElementById('lightboxStage').addEventListener('click', (e) => {
+        if (e.target.id === 'lightboxStage') showElement('lightboxModal', false);
+      });
+      document.getElementById('btnLightboxPrev').addEventListener('click', () => {
+        if (lightboxList.length === 0) return;
+        state.lightboxIndex = (state.lightboxIndex - 1 + lightboxList.length) % lightboxList.length;
+        state.lightboxZoom = 1;
+        state.lightboxRotation = 0;
+        renderLightbox();
+      });
+      document.getElementById('btnLightboxNext').addEventListener('click', () => {
+        if (lightboxList.length === 0) return;
+        state.lightboxIndex = (state.lightboxIndex + 1) % lightboxList.length;
+        state.lightboxZoom = 1;
+        state.lightboxRotation = 0;
+        renderLightbox();
+      });
+      document.getElementById('btnLightboxZoomIn').addEventListener('click', () => {
+        state.lightboxZoom = Math.min(3, +(state.lightboxZoom + 0.4).toFixed(2));
+        applyLightboxTransform();
+      });
+      document.getElementById('btnLightboxZoomOut').addEventListener('click', () => {
+        state.lightboxZoom = Math.max(0.6, +(state.lightboxZoom - 0.4).toFixed(2));
+        applyLightboxTransform();
+      });
+      document.getElementById('btnLightboxRotate').addEventListener('click', () => {
+        state.lightboxRotation = (state.lightboxRotation + 90) % 360;
+        applyLightboxTransform();
+      });
+      document.getElementById('lightboxImg').addEventListener('click', () => {
+        state.lightboxZoom = state.lightboxZoom > 1 ? 1 : 1.75;
+        applyLightboxTransform();
+      });
+      document.getElementById('lightboxDelete').addEventListener('click', () => {
+        const file = lightboxList[state.lightboxIndex];
+        if (!file) return;
+        requestAdminAction('Menghapus foto memerlukan kunci password admin.', () => {
+          openDeleteConfirm([{ id: file.id, type: 'file', name: file.name }]);
+        });
+      });
+
+      document.addEventListener('keydown', (e) => {
+        const lbOpen = !document.getElementById('lightboxModal').classList.contains('hidden');
+        if (!lbOpen) return;
+        if (e.key === 'Escape') showElement('lightboxModal', false);
+        if (e.key === 'ArrowLeft') document.getElementById('btnLightboxPrev').click();
+        if (e.key === 'ArrowRight') document.getElementById('btnLightboxNext').click();
+      });
+    }
+
+    /* =========================================================================
+     * BOOTSTRAP
+     * ========================================================================= */
+    document.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      initEvents();
+      loadSavedApiUrl();
+      updateAdminLockUI();
+      loadFolder(ROOT_FOLDER_ID);
+    });
+  </script>
+</body>
+</html>
