@@ -532,23 +532,53 @@
 
       <!-- Folders Section -->
       <div id="foldersSection" class="hidden space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
             <i data-lucide="folder" class="w-3.5 h-3.5"></i>
             <span>Folder (<span id="folderSectionCount">0</span>)</span>
           </h2>
+          <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 gap-0.5" role="group" aria-label="Tampilan Folder">
+            <button id="btnFolderViewLarge" type="button"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white text-blue-600 shadow-xs transition-all"
+              title="Tampilan Folder: View Large">
+              <i data-lucide="layout-grid" class="w-3 h-3 shrink-0"></i>
+              <span>View Large</span>
+            </button>
+            <button id="btnFolderViewList" type="button"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-all"
+              title="Tampilan Folder: List Detail">
+              <i data-lucide="list" class="w-3 h-3 shrink-0"></i>
+              <span>List Detail</span>
+            </button>
+          </div>
         </div>
-        <div id="foldersContainer" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3"></div>
+        <div id="foldersContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4"></div>
       </div>
 
       <!-- Photos Section -->
       <div id="photosSection" class="hidden space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-            <i data-lucide="image" class="w-3.5 h-3.5"></i>
-            <span>Galeri Foto (<span id="photoSectionCount">0</span>)</span>
-          </h2>
-          <span class="text-[11px] text-slate-400">Klik foto untuk popup zoom in/out, download &amp; hapus</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+              <i data-lucide="image" class="w-3.5 h-3.5"></i>
+              <span>Galeri Foto (<span id="photoSectionCount">0</span>)</span>
+            </h2>
+            <span class="hidden sm:inline text-[11px] text-slate-400">• Klik foto untuk popup zoom in/out, download &amp; hapus</span>
+          </div>
+          <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 gap-0.5" role="group" aria-label="Tampilan File Foto">
+            <button id="btnFileViewLarge" type="button"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white text-blue-600 shadow-xs transition-all"
+              title="Tampilan File Foto: View Large">
+              <i data-lucide="layout-grid" class="w-3 h-3 shrink-0"></i>
+              <span>View Large</span>
+            </button>
+            <button id="btnFileViewList" type="button"
+              class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-all"
+              title="Tampilan File Foto: List Detail">
+              <i data-lucide="list" class="w-3 h-3 shrink-0"></i>
+              <span>List Detail</span>
+            </button>
+          </div>
         </div>
         <div id="photosContainer"></div>
       </div>
@@ -992,6 +1022,8 @@
     const STORAGE_KEY_NOTIF_CLEARED = 'drivevault_notif_cleared_at';
     const STORAGE_KEY_DEMO_NOTIFS = 'drivevault_demo_notifs';
     const STORAGE_KEY_VIEWMODE = 'drivevault_view_mode';
+    const STORAGE_KEY_FOLDER_VIEWMODE = 'drivevault_folder_view_mode';
+    const STORAGE_KEY_FILE_VIEWMODE = 'drivevault_file_view_mode';
     const NOTIF_RETENTION_DAYS = 7;
     const NOTIF_RETENTION_MS = NOTIF_RETENTION_DAYS * 24 * 60 * 60 * 1000; // Otomatis hapus setelah 7 hari
     const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // Maks 20 MB per foto
@@ -1011,6 +1043,8 @@
       searchQuery: '',
       sortBy: 'newest',
       viewMode: 'grid',
+      folderViewMode: 'grid',
+      fileViewMode: 'grid',
       selectMode: false,
       selectedKeys: new Set(),
       // Token sementara hanya untuk aksi aktif (Edit / Hapus / Koneksi API), langsung dibersihkan setelah selesai
@@ -1716,22 +1750,75 @@
     }
 
     function updateViewModeUI() {
+      const activeMainCls = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-xs transition-all';
+      const inactiveMainCls = 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+      const activeSubCls = 'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white text-blue-600 shadow-xs transition-all';
+      const inactiveSubCls = 'inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-slate-800 transition-all';
+
+      const bothLarge = state.folderViewMode !== 'list' && state.fileViewMode !== 'list';
+      const bothList = state.folderViewMode === 'list' && state.fileViewMode === 'list';
+
       const btnLarge = document.getElementById('btnViewGrid');
       const btnList = document.getElementById('btnViewList');
-      if (!btnLarge || !btnList) return;
-      const isLarge = state.viewMode !== 'list';
-      btnLarge.className = isLarge
-        ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-xs transition-all'
-        : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
-      btnList.className = !isLarge
-        ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-xs transition-all'
-        : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+      if (btnLarge && btnList) {
+        btnLarge.className = bothLarge ? activeMainCls : inactiveMainCls;
+        btnList.className = bothList ? activeMainCls : inactiveMainCls;
+      }
+
+      const btnFLarge = document.getElementById('btnFolderViewLarge');
+      const btnFList = document.getElementById('btnFolderViewList');
+      if (btnFLarge && btnFList) {
+        const fIsLarge = state.folderViewMode !== 'list';
+        btnFLarge.className = fIsLarge ? activeSubCls : inactiveSubCls;
+        btnFList.className = !fIsLarge ? activeSubCls : inactiveSubCls;
+      }
+
+      const btnFileLarge = document.getElementById('btnFileViewLarge');
+      const btnFileList = document.getElementById('btnFileViewList');
+      if (btnFileLarge && btnFileList) {
+        const pIsLarge = state.fileViewMode !== 'list';
+        btnFileLarge.className = pIsLarge ? activeSubCls : inactiveSubCls;
+        btnFileList.className = !pIsLarge ? activeSubCls : inactiveSubCls;
+      }
     }
 
     function setViewMode(mode, persist = true) {
-      state.viewMode = mode === 'list' ? 'list' : 'grid';
+      const normalized = mode === 'list' ? 'list' : 'grid';
+      state.viewMode = normalized;
+      state.folderViewMode = normalized;
+      state.fileViewMode = normalized;
       if (persist) {
-        try { localStorage.setItem(STORAGE_KEY_VIEWMODE, state.viewMode); } catch (e) {}
+        try {
+          localStorage.setItem(STORAGE_KEY_VIEWMODE, normalized);
+          localStorage.setItem(STORAGE_KEY_FOLDER_VIEWMODE, normalized);
+          localStorage.setItem(STORAGE_KEY_FILE_VIEWMODE, normalized);
+        } catch (e) {}
+      }
+      updateViewModeUI();
+      renderContent();
+    }
+
+    function setFolderViewMode(mode, persist = true) {
+      const normalized = mode === 'list' ? 'list' : 'grid';
+      state.folderViewMode = normalized;
+      if (state.folderViewMode === state.fileViewMode) {
+        state.viewMode = normalized;
+      }
+      if (persist) {
+        try { localStorage.setItem(STORAGE_KEY_FOLDER_VIEWMODE, normalized); } catch (e) {}
+      }
+      updateViewModeUI();
+      renderContent();
+    }
+
+    function setFileViewMode(mode, persist = true) {
+      const normalized = mode === 'list' ? 'list' : 'grid';
+      state.fileViewMode = normalized;
+      if (state.folderViewMode === state.fileViewMode) {
+        state.viewMode = normalized;
+      }
+      if (persist) {
+        try { localStorage.setItem(STORAGE_KEY_FILE_VIEWMODE, normalized); } catch (e) {}
       }
       updateViewModeUI();
       renderContent();
@@ -1911,7 +1998,7 @@
       const fContainer = document.getElementById('foldersContainer');
       fContainer.innerHTML = '';
 
-      if (state.viewMode === 'list') {
+      if (state.folderViewMode === 'list') {
         fContainer.className = 'bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs';
         const fHeader = document.createElement('div');
         fHeader.className = 'hidden sm:grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500';
@@ -1937,7 +2024,7 @@
       const pContainer = document.getElementById('photosContainer');
       pContainer.innerHTML = '';
 
-      if (state.viewMode === 'list') {
+      if (state.fileViewMode === 'list') {
         pContainer.className = 'bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs';
         const pHeader = document.createElement('div');
         pHeader.className = 'hidden sm:grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500';
@@ -5004,6 +5091,10 @@
 
       document.getElementById('btnViewGrid').addEventListener('click', () => setViewMode('grid', true));
       document.getElementById('btnViewList').addEventListener('click', () => setViewMode('list', true));
+      document.getElementById('btnFolderViewLarge').addEventListener('click', () => setFolderViewMode('grid', true));
+      document.getElementById('btnFolderViewList').addEventListener('click', () => setFolderViewMode('list', true));
+      document.getElementById('btnFileViewLarge').addEventListener('click', () => setFileViewMode('grid', true));
+      document.getElementById('btnFileViewList').addEventListener('click', () => setFileViewMode('list', true));
 
       // Selection Mode
       document.getElementById('btnSelectMode').addEventListener('click', () => setSelectMode(!state.selectMode));
@@ -5189,9 +5280,12 @@
       lucide.createIcons();
       try {
         const savedView = localStorage.getItem(STORAGE_KEY_VIEWMODE);
-        if (savedView === 'list' || savedView === 'grid') {
-          state.viewMode = savedView;
-        }
+        const savedFolderView = localStorage.getItem(STORAGE_KEY_FOLDER_VIEWMODE);
+        const savedFileView = localStorage.getItem(STORAGE_KEY_FILE_VIEWMODE);
+        const fallbackView = (savedView === 'list' || savedView === 'grid') ? savedView : 'grid';
+        state.folderViewMode = (savedFolderView === 'list' || savedFolderView === 'grid') ? savedFolderView : fallbackView;
+        state.fileViewMode = (savedFileView === 'list' || savedFileView === 'grid') ? savedFileView : fallbackView;
+        state.viewMode = (state.folderViewMode === state.fileViewMode) ? state.folderViewMode : fallbackView;
       } catch (e) {}
       updateViewModeUI();
       initNotificationPrefs();
