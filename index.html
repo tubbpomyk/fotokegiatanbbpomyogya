@@ -33,11 +33,16 @@
   </script>
   <style>
     * { box-sizing: border-box; }
+    html, body {
+      overflow-x: hidden;
+      max-width: 100%;
+    }
     body {
       font-family: 'Inter', system-ui, -apple-system, sans-serif;
       background-color: #f8fafc;
       color: #0f172a;
       -webkit-font-smoothing: antialiased;
+      touch-action: manipulation;
     }
     .drop-active {
       border-color: #2563eb !important;
@@ -55,6 +60,8 @@
     .custom-scroll::-webkit-scrollbar-track { background: transparent; }
     .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
     .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
     @keyframes fadeIn {
       from { opacity: 0; transform: translateY(6px); }
@@ -109,22 +116,68 @@
     .dot-bounce-3 { animation: dotBounce 1.2s infinite ease-in-out 0.32s; }
 
     .tabular-nums { font-variant-numeric: tabular-nums; }
+
+    /* Animasi Notifikasi & Popup Menarik */
+    @keyframes bellRing {
+      0%, 100% { transform: rotate(0deg); }
+      15% { transform: rotate(14deg); }
+      30% { transform: rotate(-12deg); }
+      45% { transform: rotate(9deg); }
+      60% { transform: rotate(-6deg); }
+      75% { transform: rotate(3deg); }
+    }
+    .animate-bell-ring {
+      animation: bellRing 0.85s ease-in-out;
+      transform-origin: top center;
+    }
+
+    @keyframes notifSlideInRight {
+      from { opacity: 0; transform: translateX(24px) scale(0.98); }
+      to { opacity: 1; transform: translateX(0) scale(1); }
+    }
+    @keyframes notifSlideInUp {
+      from { opacity: 0; transform: translateY(28px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .notif-panel-animate {
+      animation: notifSlideInUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @media (min-width: 640px) {
+      .notif-panel-animate {
+        animation: notifSlideInRight 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      }
+    }
+
+    @keyframes toastPopIn {
+      0% { opacity: 0; transform: translateY(-14px) scale(0.95); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .toast-pop-in {
+      animation: toastPopIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes toastShrinkBar {
+      from { width: 100%; }
+      to { width: 0%; }
+    }
+    .toast-progress-bar {
+      animation: toastShrinkBar var(--toast-duration, 4200ms) linear forwards;
+    }
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
 
   <!-- TOP NAVIGATION BAR -->
   <header class="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
       <!-- Brand -->
-      <div class="flex items-center gap-3 min-w-0">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
-          <i data-lucide="images" class="w-5 h-5"></i>
+      <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white flex items-center justify-center shadow-sm shrink-0">
+          <i data-lucide="images" class="w-4 h-4 sm:w-5 sm:h-5"></i>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 truncate">Foto Kegiatan Balai</h1>
-            <span id="modeBadge" class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+            <h1 class="text-sm sm:text-lg font-bold tracking-tight text-slate-900 truncate">Foto Kegiatan Balai</h1>
+            <span id="modeBadge" class="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
               <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
               Mode Simulasi
             </span>
@@ -132,13 +185,25 @@
         </div>
       </div>
 
-      <!-- Right Controls (Tanpa menu Admin Terkunci; Koneksi API dikunci password 432778) -->
-      <div class="flex items-center gap-2 shrink-0">
+      <!-- Right Controls (Koneksi API + Tombol Notifikasi di samping kanannya + Refresh) -->
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button id="btnSettings" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
+          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors"
           title="Pengaturan Koneksi API & Manajemen API Key (Terkunci Password)">
           <i data-lucide="key-round" class="w-3.5 h-3.5 text-slate-600"></i>
           <span class="hidden sm:inline">Koneksi API</span>
+        </button>
+
+        <!-- Tombol Notifikasi Aktivitas (Upload File/Folder & Folder Baru) -->
+        <button id="btnNotifications" type="button"
+          class="relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 h-9 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-all"
+          title="Notifikasi Aktivitas (Upload & Folder Baru)" aria-expanded="false" aria-controls="notificationPanel">
+          <i id="notifBellIcon" data-lucide="bell" class="w-4 h-4 text-slate-600"></i>
+          <span class="hidden lg:inline">Notifikasi</span>
+          <span id="notifNewBadge" class="hidden inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-600 text-white leading-none shadow-xs">
+            <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+            <span>(Baru)</span>
+          </span>
         </button>
 
         <button id="btnRefresh" type="button"
@@ -152,7 +217,7 @@
 
   <!-- DEMO MODE INFO BANNER (Otomatis hilang saat terhubung ke URL Apps Script live) -->
   <div id="demoBanner" class="hidden bg-blue-50/90 border-b border-blue-200/80">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-blue-900">
       <div class="flex items-center gap-2">
         <i data-lucide="shield-check" class="w-4 h-4 text-blue-600 shrink-0"></i>
         <span>
@@ -167,32 +232,32 @@
   </div>
 
   <!-- MAIN CONTAINER -->
-  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-5">
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
 
     <!-- ACTION BAR & QUICK STATS -->
-    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-4 sm:p-5 space-y-4">
-      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+    <section class="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 sm:gap-4">
         <!-- Breadcrumbs -->
-        <nav id="breadcrumbNav" aria-label="Breadcrumb" class="flex items-center flex-wrap gap-1.5 text-sm"></nav>
+        <nav id="breadcrumbNav" aria-label="Breadcrumb" class="flex items-center sm:flex-wrap gap-1 sm:gap-1.5 text-sm overflow-x-auto no-scrollbar whitespace-nowrap pb-0.5"></nav>
 
         <!-- Primary Action Buttons -->
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-1.5 sm:gap-2">
           <button id="btnNewFolder" type="button"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all">
-            <i data-lucide="folder-plus" class="w-4 h-4 text-blue-600"></i>
-            <span>Folder Baru</span>
+            class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-all">
+            <i data-lucide="folder-plus" class="w-4 h-4 text-blue-600 shrink-0"></i>
+            <span class="truncate">Folder Baru</span>
           </button>
 
           <button id="btnUploadFolder" type="button"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all">
-            <i data-lucide="folder-up" class="w-4 h-4"></i>
-            <span>Unggah Folder</span>
+            class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-all">
+            <i data-lucide="folder-up" class="w-4 h-4 shrink-0"></i>
+            <span class="truncate">Unggah Folder</span>
           </button>
 
           <button id="btnUploadPhotos" type="button"
-            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-xs transition-all">
-            <i data-lucide="upload-cloud" class="w-4 h-4"></i>
-            <span>Upload Foto</span>
+            class="inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 text-white hover:bg-blue-700 shadow-xs transition-all">
+            <i data-lucide="upload-cloud" class="w-4 h-4 shrink-0"></i>
+            <span class="truncate">Upload Foto</span>
           </button>
 
           <!-- Hidden File Inputs -->
@@ -204,26 +269,28 @@
       <!-- Search, Sort, View Toggle & Stats -->
       <div class="pt-3 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3">
         <!-- Search & Filter -->
-        <div class="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
-          <div class="relative flex-1 min-w-[200px]">
+        <div class="flex flex-1 flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <div class="relative flex-1 min-w-0">
             <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             <input id="searchInput" type="text" maxlength="100" placeholder="Cari nama folder atau foto..."
               class="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all" />
           </div>
 
-          <select id="sortSelect"
-            class="px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-blue-500 outline-none">
-            <option value="newest">Terbaru</option>
-            <option value="name_asc">Nama (A–Z)</option>
-            <option value="name_desc">Nama (Z–A)</option>
-            <option value="size_desc">Ukuran Terbesar</option>
-          </select>
+          <div class="grid grid-cols-2 sm:flex items-center gap-2">
+            <select id="sortSelect"
+              class="w-full sm:w-auto px-3 py-2 text-xs sm:text-sm rounded-xl border border-slate-200 bg-white text-slate-700 focus:border-blue-500 outline-none">
+              <option value="newest">Terbaru</option>
+              <option value="name_asc">Nama (A–Z)</option>
+              <option value="name_desc">Nama (Z–A)</option>
+              <option value="size_desc">Ukuran Terbesar</option>
+            </select>
 
-          <button id="btnSelectMode" type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
-            <i data-lucide="check-square" class="w-4 h-4 text-slate-500"></i>
-            <span>Pilih</span>
-          </button>
+            <button id="btnSelectMode" type="button"
+              class="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors">
+              <i data-lucide="check-square" class="w-4 h-4 text-slate-500"></i>
+              <span>Pilih</span>
+            </button>
+          </div>
         </div>
 
         <!-- Stats & Layout Switch -->
@@ -272,7 +339,7 @@
           </div>
         </div>
 
-        <div class="bg-slate-100/90 border border-slate-200/80 px-3 py-2 rounded-xl shrink-0 max-w-sm" onclick="event.stopPropagation()">
+        <div class="bg-slate-100/90 border border-slate-200/80 px-3 py-2 rounded-xl shrink-0 w-full lg:max-w-sm" onclick="event.stopPropagation()">
           <label for="chkOptimizeImage" class="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
             <input id="chkOptimizeImage" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
             <span>Kompresi Pintar (Opsional)</span>
@@ -428,7 +495,7 @@
           <h3 class="text-sm font-bold text-red-900">Gagal Memuat Isi Folder</h3>
           <p id="errorMessage" class="text-xs text-red-700 mt-1 max-w-md mx-auto"></p>
         </div>
-        <div class="flex items-center justify-center gap-2">
+        <div class="flex flex-wrap items-center justify-center gap-2">
           <button id="btnRetryLoad" type="button" class="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold hover:bg-red-700">Coba Lagi</button>
           <button id="btnBackToRoot" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50">Ke Folder Utama</button>
           <button id="btnFixApi" type="button" class="px-4 py-2 rounded-xl bg-white border border-red-200 text-red-700 text-xs font-semibold hover:bg-red-50">Cek Koneksi API</button>
@@ -448,7 +515,7 @@
 
       <!-- Photos Section -->
       <div id="photosSection" class="hidden space-y-3">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
             <i data-lucide="image" class="w-3.5 h-3.5"></i>
             <span>Galeri Foto (<span id="photoSectionCount">0</span>)</span>
@@ -476,8 +543,8 @@
   </main>
 
   <!-- FLOATING MULTI-SELECT ACTION BAR (DOWNLOAD TERPILIH + HAPUS TERPILIH) -->
-  <div id="selectionBar" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-2xl">
-    <div class="bg-slate-900 text-white rounded-2xl shadow-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 border border-slate-700">
+  <div id="selectionBar" class="hidden fixed bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-1.5rem)] sm:w-[94%] max-w-2xl">
+    <div class="bg-slate-900 text-white rounded-2xl shadow-xl px-3.5 sm:px-4 py-2.5 sm:py-3 flex flex-wrap items-center justify-between gap-2 sm:gap-2.5 border border-slate-700">
       <div class="flex items-center gap-3 min-w-0">
         <span id="selectedCountBadge" class="px-2.5 py-1 rounded-lg bg-blue-600 text-xs font-bold shrink-0">0 dipilih</span>
         <button id="btnSelectAll" type="button" class="text-xs font-medium text-slate-300 hover:text-white underline underline-offset-2 shrink-0">
@@ -505,7 +572,7 @@
 
   <!-- MODAL: CREATE / RENAME FOLDER -->
   <div id="folderModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[90dvh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between">
         <h3 id="folderModalTitle" class="text-base font-bold text-slate-900">Buat Folder Baru</h3>
         <button id="btnCloseFolderModal" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
@@ -528,7 +595,7 @@
 
   <!-- MODAL: PASSWORD PROTECTION (Hanya muncul saat klik Edit, Hapus, atau Koneksi API) -->
   <div id="passwordModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4 animate-fade-in">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[90dvh] overflow-y-auto custom-scroll">
       <div class="flex items-start justify-between gap-3">
         <div class="flex items-center gap-3">
           <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
@@ -561,7 +628,7 @@
 
   <!-- MODAL: CONFIRM DELETE -->
   <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 space-y-4 animate-fade-in">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[90dvh] overflow-y-auto custom-scroll">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
           <i data-lucide="trash-2" class="w-5 h-5"></i>
@@ -582,7 +649,7 @@
 
   <!-- MODAL: KONEKSI API & MANAJEMEN API KEY (TERKUNCI PASSWORD 432778) -->
   <div id="settingsModal" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 space-y-4 animate-fade-in max-h-[92vh] overflow-y-auto custom-scroll">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-5 sm:p-6 space-y-4 animate-fade-in max-h-[92dvh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-base font-bold text-slate-900">Koneksi API &amp; Manajemen API Key</h3>
@@ -606,7 +673,7 @@
 
         <!-- Manajemen API Key (Regenerate & Create Manual) -->
         <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
-          <div class="flex items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <label for="apiKeyInput" class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <i data-lucide="key-round" class="w-3.5 h-3.5 text-blue-600"></i>
               <span>API Key (<code class="font-mono">APP_KEY</code>)</span>
@@ -629,9 +696,9 @@
 
           <div class="flex items-center gap-1.5">
             <input id="apiKeyInput" type="text" minlength="8" maxlength="80" required placeholder="Minimal 8 karakter (huruf, angka, -, _)"
-              class="flex-1 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+              class="flex-1 min-w-0 px-3 py-2 text-xs font-mono rounded-lg border border-slate-300 bg-white focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
             <button id="btnCopyApiKey" type="button"
-              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors"
+              class="p-2 rounded-lg border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:bg-blue-50 transition-colors shrink-0"
               title="Salin API Key">
               <i data-lucide="copy" class="w-3.5 h-3.5"></i>
             </button>
@@ -648,9 +715,9 @@
           </p>
         </div>
 
-        <div class="flex items-center justify-between gap-2 pt-1">
+        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
           <button id="btnTestConnection" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold border border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100">Tes Koneksi</button>
-          <div class="flex items-center gap-2">
+          <div class="flex items-center gap-2 ml-auto">
             <button id="btnCancelSettings" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold border border-slate-200 text-slate-700 hover:bg-slate-50">Batal</button>
             <button id="btnSaveSettings" type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700">Simpan &amp; Terapkan</button>
           </div>
@@ -662,12 +729,12 @@
   <!-- LIGHTBOX MODAL (POPUP PREVIEW FOTO: ZOOM IN/OUT, PAN, ROTATE, DOWNLOAD, HAPUS) -->
   <div id="lightboxModal" class="hidden fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-sm flex flex-col">
     <!-- Lightbox Header -->
-    <div class="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 text-white gap-3">
-      <div class="min-w-0">
-        <h3 id="lightboxTitle" class="text-sm font-semibold truncate">Foto</h3>
-        <p id="lightboxMeta" class="text-xs text-slate-400 truncate"></p>
+    <div class="flex flex-wrap sm:flex-nowrap items-center justify-between px-3 sm:px-6 py-2.5 sm:py-3 border-b border-white/10 text-white gap-2 sm:gap-3">
+      <div class="min-w-0 flex-1">
+        <h3 id="lightboxTitle" class="text-xs sm:text-sm font-semibold truncate">Foto</h3>
+        <p id="lightboxMeta" class="text-[11px] sm:text-xs text-slate-400 truncate"></p>
       </div>
-      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div class="flex items-center gap-1 sm:gap-2 shrink-0 ml-auto">
         <!-- Zoom Controls -->
         <div class="inline-flex items-center rounded-lg bg-white/10 p-0.5">
           <button id="btnLightboxZoomOut" type="button"
@@ -690,13 +757,13 @@
         </button>
 
         <button id="lightboxDownload" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors" title="Download Foto">
+          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-600/90 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors" title="Download Foto">
           <i data-lucide="download" class="w-3.5 h-3.5"></i>
           <span class="hidden sm:inline">Download</span>
         </button>
 
         <button id="lightboxDelete" type="button"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600/85 hover:bg-red-600 text-xs font-semibold text-white transition-colors" title="Hapus Foto (Password 432778)">
+          class="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-red-600/85 hover:bg-red-600 text-xs font-semibold text-white transition-colors" title="Hapus Foto (Password 432778)">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           <span class="hidden sm:inline">Hapus</span>
         </button>
@@ -730,8 +797,80 @@
     </div>
   </div>
 
-  <!-- TOAST CONTAINER -->
-  <div id="toastContainer" class="fixed top-20 right-4 z-50 space-y-2 max-w-sm w-[calc(100%-2rem)] pointer-events-none"></div>
+  <!-- NOTIFICATION BACKDROP (Hanya muncul di layar mobile agar mudah ditutup tanpa mengganggu desktop) -->
+  <div id="notifBackdrop" class="hidden fixed inset-0 z-40 bg-slate-900/35 backdrop-blur-[1px] sm:hidden"></div>
+
+  <!-- NOTIFICATION PANEL: Sisi Kanan Layar Desktop & Bottom Sheet Nyaman di Mobile -->
+  <aside id="notificationPanel" aria-label="Panel Notifikasi Aktivitas"
+    class="hidden fixed z-50 inset-x-3 bottom-3 max-h-[68dvh] sm:inset-x-auto sm:bottom-auto sm:top-[72px] sm:right-6 sm:w-[390px] sm:max-h-[calc(100vh-92px)] bg-white/95 backdrop-blur-md rounded-2xl border border-slate-200/90 shadow-2xl shadow-slate-900/15 flex flex-col overflow-hidden notif-panel-animate">
+    <!-- Mobile Drag Indicator -->
+    <div class="sm:hidden flex justify-center pt-2 pb-0.5">
+      <span class="w-10 h-1 rounded-full bg-slate-300"></span>
+    </div>
+
+    <!-- Panel Header -->
+    <div class="px-4 py-3 border-b border-slate-100 bg-gradient-to-r from-blue-50/80 via-white to-indigo-50/70 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+          <i data-lucide="bell-ring" class="w-4 h-4"></i>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <h3 class="text-sm font-bold text-slate-900 truncate">Notifikasi Aktivitas</h3>
+            <span id="notifPanelUnreadPill" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-red-100 text-red-700">0 Baru</span>
+          </div>
+          <p class="text-[11px] text-slate-500 truncate">Upload foto, unggah folder &amp; folder baru</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button id="btnMarkAllNotifRead" type="button"
+          class="px-2 py-1 rounded-lg text-[11px] font-semibold text-blue-700 hover:bg-blue-50 transition-colors"
+          title="Tandai semua sudah dibaca">
+          Dibaca
+        </button>
+        <button id="btnCloseNotifPanel" type="button"
+          class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+          title="Tutup Notifikasi">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="px-3.5 py-2 border-b border-slate-100 bg-slate-50/60 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      <button type="button" data-notif-filter="all"
+        class="notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-xs transition-colors shrink-0">
+        Semua
+      </button>
+      <button type="button" data-notif-filter="upload"
+        class="notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-white transition-colors shrink-0">
+        Upload Foto/Folder
+      </button>
+      <button type="button" data-notif-filter="folder"
+        class="notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-white transition-colors shrink-0">
+        Folder Baru
+      </button>
+    </div>
+
+    <!-- Notification Items List -->
+    <div id="notifListContainer" class="flex-1 overflow-y-auto custom-scroll divide-y divide-slate-100 p-2 space-y-1.5"></div>
+
+    <!-- Panel Footer -->
+    <div class="px-4 py-2.5 border-t border-slate-100 bg-slate-50/80 flex items-center justify-between gap-2 text-[11px]">
+      <button id="btnRefreshNotifs" type="button"
+        class="inline-flex items-center gap-1 font-semibold text-slate-600 hover:text-blue-600 transition-colors">
+        <i data-lucide="refresh-cw" class="w-3 h-3"></i>
+        <span>Segarkan</span>
+      </button>
+      <button id="btnClearLocalNotifs" type="button"
+        class="font-semibold text-slate-500 hover:text-red-600 transition-colors">
+        Bersihkan Tampilan
+      </button>
+    </div>
+  </aside>
+
+  <!-- POPUP NOTIFIKASI CONTAINER (MENARIK & RESPONSIF DESKTOP/MOBILE) -->
+  <div id="toastContainer" class="fixed top-[64px] sm:top-20 left-3 right-3 sm:left-auto sm:right-5 z-[60] space-y-2.5 sm:max-w-sm sm:w-full pointer-events-none"></div>
 
   <script>
     /* =========================================================================
@@ -745,6 +884,9 @@
     const STORAGE_KEY_API = 'drivevault_gas_api_url';
     const STORAGE_KEY_APPKEY = 'drivevault_app_key';
     const STORAGE_KEY_CID = 'drivevault_client_id';
+    const STORAGE_KEY_NOTIF_SEEN = 'drivevault_notif_last_seen';
+    const STORAGE_KEY_NOTIF_CLEARED = 'drivevault_notif_cleared_at';
+    const STORAGE_KEY_DEMO_NOTIFS = 'drivevault_demo_notifs';
     const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // Maks 20 MB per foto
 
     /* =========================================================================
@@ -786,7 +928,13 @@
       folderModalTargetId: null,
       pendingDeleteItems: [],
       isUploading: false,
-      isDownloading: false
+      isDownloading: false,
+      // Notification State
+      notifications: [],
+      notifPanelOpen: false,
+      notifFilter: 'all',
+      notifLastSeenAt: 0,
+      notifClearedAt: 0
     };
 
     function getOrCreateClientId() {
@@ -1018,11 +1166,11 @@
       const badge = document.getElementById('modeBadge');
       const banner = document.getElementById('demoBanner');
       if (state.isDemo) {
-        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200';
+        badge.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 shrink-0';
         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>Mode Simulasi';
         banner.classList.remove('hidden');
       } else {
-        badge.className = 'hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200';
+        badge.className = 'hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0';
         badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Terhubung Aman';
         banner.classList.add('hidden');
       }
@@ -1231,6 +1379,36 @@
         return { ok: true, deletedCount, message: `${deletedCount} item berhasil dihapus.` };
       }
 
+      if (action === 'getNotifications') {
+        let saved = [];
+        try {
+          saved = JSON.parse(localStorage.getItem(STORAGE_KEY_DEMO_NOTIFS) || '[]');
+        } catch (e) { saved = []; }
+        return { ok: true, notifications: Array.isArray(saved) ? saved : [] };
+      }
+
+      if (action === 'logNotification') {
+        let saved = [];
+        try {
+          saved = JSON.parse(localStorage.getItem(STORAGE_KEY_DEMO_NOTIFS) || '[]');
+          if (!Array.isArray(saved)) saved = [];
+        } catch (e) { saved = []; }
+        const item = {
+          id: 'ntf_demo_' + Date.now() + '_' + Math.floor(Math.random() * 10000),
+          type: payload.type || 'upload_file',
+          title: payload.title || 'Aktivitas Baru',
+          message: payload.message || '',
+          folderId: payload.folderId || ROOT_FOLDER_ID,
+          folderName: payload.folderName || 'Foto Kegiatan Balai',
+          count: payload.count || 1,
+          createdAt: new Date().toISOString()
+        };
+        saved.unshift(item);
+        saved = saved.slice(0, 30);
+        try { localStorage.setItem(STORAGE_KEY_DEMO_NOTIFS, JSON.stringify(saved)); } catch (e) {}
+        return { ok: true, notification: item, notifications: saved };
+      }
+
       throw new Error('Aksi tidak dikenali.');
     }
 
@@ -1274,8 +1452,8 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = isLast
-          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 font-semibold text-xs sm:text-sm'
-          : 'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-blue-700 font-medium text-xs sm:text-sm transition-colors';
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-900 font-semibold text-xs sm:text-sm shrink-0'
+          : 'inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-slate-600 hover:bg-slate-100 hover:text-blue-700 font-medium text-xs sm:text-sm transition-colors shrink-0';
 
         btn.innerHTML = idx === 0
           ? `<i data-lucide="hard-drive" class="w-3.5 h-3.5 text-blue-600"></i><span>${escapeHtml(crumb.name)}</span>`
@@ -1445,7 +1623,7 @@
       pContainer.innerHTML = '';
 
       if (state.viewMode === 'grid') {
-        pContainer.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 sm:gap-4';
+        pContainer.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-4';
         files.forEach((file, index) => {
           pContainer.appendChild(createPhotoGridCard(file, index, files));
         });
@@ -1478,7 +1656,7 @@
           <div class="absolute inset-0 bg-gradient-to-t from-slate-900/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
 
           <!-- Checkbox Overlay -->
-          <div class="absolute top-2 left-2 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
+          <div class="absolute top-2 left-2 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-95 sm:opacity-0 sm:group-hover:opacity-100'} transition-opacity">
             <button type="button" class="btn-toggle-chk w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs transition-colors ${
               selected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white/90 border-slate-300 text-transparent hover:border-blue-500'
             }" title="Pilih Foto">
@@ -1488,7 +1666,7 @@
 
           <!-- Quick Download & Delete Buttons -->
           ${!state.selectMode ? `
-            <div class="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+            <div class="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
               <button type="button" class="btn-dl-photo w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-emerald-600 text-white flex items-center justify-center transition-colors" title="Download Foto">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i>
               </button>
@@ -1550,7 +1728,7 @@
       const safeThumb = isSafeImageUrl(file.thumbnailUrl) ? file.thumbnailUrl : '';
 
       const row = document.createElement('div');
-      row.className = `flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
+      row.className = `flex items-center justify-between gap-3 px-3 sm:px-4 py-2.5 cursor-pointer transition-colors ${
         selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
       }`;
 
@@ -1563,7 +1741,7 @@
             class="w-11 h-11 rounded-lg object-cover bg-slate-100 border border-slate-200 shrink-0" />
           <div class="min-w-0">
             <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(file.name)}</p>
-            <p class="text-xs text-slate-400">${formatBytes(file.size)} • ${formatDate(file.updatedAt)}</p>
+            <p class="text-xs text-slate-400 truncate">${formatBytes(file.size)} • ${formatDate(file.updatedAt)}</p>
           </div>
         </div>
         <div class="flex items-center gap-1 shrink-0">
@@ -1966,9 +2144,9 @@
       if (!enabled) state.selectedKeys.clear();
       const btn = document.getElementById('btnSelectMode');
       if (enabled) {
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-blue-300 bg-blue-50 text-blue-700';
+        btn.className = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold border border-blue-300 bg-blue-50 text-blue-700';
       } else {
-        btn.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50';
+        btn.className = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors';
       }
       updateSelectionUI();
       renderContent();
@@ -2286,12 +2464,34 @@
         setUploadAnimatedStatus('Sebagian file gagal diunggah. Periksa daftar di bawah.');
       }
 
-      showToast(
-        failCount === 0
-          ? `${successCount} foto berhasil diunggah ke Google Drive.`
-          : `${successCount} berhasil, ${failCount} gagal diunggah.`,
-        failCount === 0 ? 'success' : 'warning'
-      );
+      if (successCount > 0) {
+        const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
+        const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+        const notifType = isFolderUpload ? 'upload_folder' : 'upload_file';
+        const notifTitle = isFolderUpload ? 'Unggah Folder Berhasil' : 'Upload Foto Berhasil';
+        const notifMsg = isFolderUpload
+          ? `${successCount} foto dalam folder berhasil diunggah ke "${currFolderName}".`
+          : `${successCount} foto baru berhasil diunggah ke "${currFolderName}".`;
+
+        pushActivityNotification({
+          type: notifType,
+          title: notifTitle,
+          message: notifMsg,
+          folderId: state.currentFolderId,
+          folderName: currFolderName,
+          count: successCount
+        }, true);
+
+        showToast(
+          failCount === 0
+            ? notifMsg
+            : `${successCount} berhasil, ${failCount} gagal diunggah ke "${currFolderName}".`,
+          failCount === 0 ? 'success' : 'warning',
+          { title: notifTitle, showNotifAction: true }
+        );
+      } else {
+        showToast(`${failCount} file gagal diunggah.`, 'error', { title: 'Unggahan Gagal' });
+      }
 
       await loadFolder(state.currentFolderId);
       setTimeout(() => {
@@ -2432,7 +2632,7 @@
     }
 
     /* =========================================================================
-     * UTILITIES & TOAST
+     * UTILITIES, NOTIFIKASI AKTIVITAS & POPUP NOTIFIKASI MENARIK
      * ========================================================================= */
     function showElement(id, visible) {
       const el = document.getElementById(id);
@@ -2440,23 +2640,350 @@
       el.classList.toggle('hidden', !visible);
     }
 
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toastContainer');
-      const colors = {
-        success: 'bg-emerald-600 text-white',
-        error: 'bg-red-600 text-white',
-        warning: 'bg-amber-500 text-white',
-        info: 'bg-slate-900 text-white'
+    function initNotificationPrefs() {
+      try {
+        state.notifLastSeenAt = parseInt(localStorage.getItem(STORAGE_KEY_NOTIF_SEEN) || '0', 10) || 0;
+        state.notifClearedAt = parseInt(localStorage.getItem(STORAGE_KEY_NOTIF_CLEARED) || '0', 10) || 0;
+      } catch (e) {
+        state.notifLastSeenAt = 0;
+        state.notifClearedAt = 0;
+      }
+    }
+
+    function getVisibleNotifications() {
+      const clearedAt = state.notifClearedAt || 0;
+      return (state.notifications || []).filter(item => {
+        const ts = new Date(item.createdAt || 0).getTime();
+        return ts > clearedAt;
+      });
+    }
+
+    function getUnreadNotificationsCount() {
+      const seenAt = state.notifLastSeenAt || 0;
+      return getVisibleNotifications().filter(item => {
+        const ts = new Date(item.createdAt || 0).getTime();
+        return ts > seenAt;
+      }).length;
+    }
+
+    function updateNotificationBadgeUI(triggerRing = false) {
+      const unread = getUnreadNotificationsCount();
+      const badge = document.getElementById('notifNewBadge');
+      const panelPill = document.getElementById('notifPanelUnreadPill');
+      const btn = document.getElementById('btnNotifications');
+      const bell = document.getElementById('notifBellIcon');
+
+      if (badge) {
+        badge.classList.toggle('hidden', unread === 0);
+      }
+      if (panelPill) {
+        panelPill.textContent = `${unread} Baru`;
+        panelPill.classList.toggle('hidden', unread === 0);
+      }
+      if (btn) {
+        if (unread > 0) {
+          btn.classList.add('border-red-200', 'bg-red-50/40', 'hover:bg-red-50/80');
+          btn.classList.remove('border-slate-200', 'bg-white');
+        } else {
+          btn.classList.remove('border-red-200', 'bg-red-50/40', 'hover:bg-red-50/80');
+          btn.classList.add('border-slate-200', 'bg-white');
+        }
+      }
+      if (triggerRing && bell) {
+        bell.classList.remove('animate-bell-ring');
+        void bell.offsetWidth;
+        bell.classList.add('animate-bell-ring');
+      }
+    }
+
+    function formatRelativeTime(iso) {
+      if (!iso) return 'Baru saja';
+      const ts = new Date(iso).getTime();
+      if (!ts) return '-';
+      const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+      if (diffSec < 15) return 'Baru saja';
+      if (diffSec < 60) return `${diffSec} dtk lalu`;
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} mnt lalu`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr} jam lalu`;
+      const diffDay = Math.floor(diffHr / 24);
+      if (diffDay < 7) return `${diffDay} hari lalu`;
+      return formatDate(iso);
+    }
+
+    function renderNotificationList() {
+      const container = document.getElementById('notifListContainer');
+      if (!container) return;
+
+      const visible = getVisibleNotifications().filter(item => {
+        if (state.notifFilter === 'upload') return item.type === 'upload_file' || item.type === 'upload_folder';
+        if (state.notifFilter === 'folder') return item.type === 'create_folder';
+        return true;
+      });
+
+      if (visible.length === 0) {
+        container.innerHTML = `
+          <div class="py-10 px-4 text-center space-y-2.5">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto">
+              <i data-lucide="bell-off" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="text-xs font-bold text-slate-700">Belum ada notifikasi aktivitas</p>
+              <p class="text-[11px] text-slate-400 mt-0.5">Notifikasi otomatis muncul saat ada upload foto, unggah folder, atau pembuatan folder baru.</p>
+            </div>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      const seenAt = state.notifLastSeenAt || 0;
+      container.innerHTML = '';
+
+      visible.forEach(item => {
+        const ts = new Date(item.createdAt || 0).getTime();
+        const isUnread = ts > seenAt;
+
+        let iconName = 'upload-cloud';
+        let iconStyle = 'from-emerald-500 to-teal-600 text-white';
+        let typeLabel = 'Upload Foto';
+        let typePill = 'bg-emerald-50 text-emerald-700 border-emerald-200';
+
+        if (item.type === 'upload_folder') {
+          iconName = 'folder-up';
+          iconStyle = 'from-indigo-500 to-blue-600 text-white';
+          typeLabel = 'Unggah Folder';
+          typePill = 'bg-indigo-50 text-indigo-700 border-indigo-200';
+        } else if (item.type === 'create_folder') {
+          iconName = 'folder-plus';
+          iconStyle = 'from-amber-500 to-orange-500 text-white';
+          typeLabel = 'Folder Baru';
+          typePill = 'bg-amber-50 text-amber-700 border-amber-200';
+        }
+
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `w-full text-left p-3 rounded-xl border transition-all flex items-start gap-3 ${
+          isUnread
+            ? 'bg-blue-50/60 border-blue-200/80 hover:bg-blue-50'
+            : 'bg-white border-transparent hover:bg-slate-50 hover:border-slate-200/70'
+        }`;
+
+        card.innerHTML = `
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br ${iconStyle} flex items-center justify-center shadow-xs shrink-0 mt-0.5">
+            <i data-lucide="${iconName}" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0 flex-1 space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(item.title || typeLabel)}</span>
+                ${isUnread ? '<span class="px-1.5 py-0.5 rounded-full text-[9px] font-extrabold bg-red-600 text-white shrink-0">Baru</span>' : ''}
+              </div>
+              <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(formatRelativeTime(item.createdAt))}</span>
+            </div>
+            <p class="text-[11px] text-slate-600 leading-relaxed break-words">${escapeHtml(item.message || '')}</p>
+            <div class="flex items-center justify-between gap-2 pt-0.5">
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${typePill}">
+                ${typeLabel}
+              </span>
+              <span class="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600">
+                <span>Buka folder</span>
+                <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+              </span>
+            </div>
+          </div>
+        `;
+
+        card.addEventListener('click', () => {
+          markAllNotificationsRead();
+          toggleNotificationPanel(false);
+          if (item.folderId) {
+            loadFolder(item.folderId);
+          }
+        });
+
+        container.appendChild(card);
+      });
+
+      lucide.createIcons();
+    }
+
+    function markAllNotificationsRead() {
+      const now = Date.now();
+      const newestTs = (state.notifications || []).reduce((max, n) => {
+        const t = new Date(n.createdAt || 0).getTime();
+        return t > max ? t : max;
+      }, now);
+      state.notifLastSeenAt = Math.max(now, newestTs);
+      try {
+        localStorage.setItem(STORAGE_KEY_NOTIF_SEEN, String(state.notifLastSeenAt));
+      } catch (e) {}
+      updateNotificationBadgeUI(false);
+      renderNotificationList();
+    }
+
+    function toggleNotificationPanel(forceState = null) {
+      const next = forceState !== null ? Boolean(forceState) : !state.notifPanelOpen;
+      state.notifPanelOpen = next;
+      const panel = document.getElementById('notificationPanel');
+      const backdrop = document.getElementById('notifBackdrop');
+      const btn = document.getElementById('btnNotifications');
+
+      if (panel) panel.classList.toggle('hidden', !next);
+      if (backdrop) backdrop.classList.toggle('hidden', !next);
+      if (btn) btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+
+      if (next) {
+        renderNotificationList();
+        lucide.createIcons();
+      }
+    }
+
+    async function loadNotifications(silent = true) {
+      try {
+        const res = await apiGet({ action: 'getNotifications' });
+        const list = Array.isArray(res.notifications) ? res.notifications : [];
+        const prevUnread = getUnreadNotificationsCount();
+        state.notifications = list;
+        const nextUnread = getUnreadNotificationsCount();
+        updateNotificationBadgeUI(!silent && nextUnread > prevUnread);
+        if (state.notifPanelOpen) renderNotificationList();
+      } catch (e) {
+        // Jangan ganggu tampilan utama jika endpoint notifikasi belum di-deploy ulang
+      }
+    }
+
+    async function pushActivityNotification(entry, syncToServer = true) {
+      const localItem = {
+        id: entry.id || ('ntf_loc_' + Date.now() + '_' + Math.floor(Math.random() * 10000)),
+        type: entry.type || 'upload_file',
+        title: entry.title || 'Aktivitas Baru',
+        message: entry.message || '',
+        folderId: entry.folderId || state.currentFolderId || ROOT_FOLDER_ID,
+        folderName: entry.folderName || 'Foto Kegiatan Balai',
+        count: entry.count || 1,
+        createdAt: entry.createdAt || new Date().toISOString()
       };
+
+      state.notifications = [localItem, ...(state.notifications || []).filter(x => x.id !== localItem.id)].slice(0, 30);
+      updateNotificationBadgeUI(true);
+      if (state.notifPanelOpen) renderNotificationList();
+
+      if (syncToServer) {
+        try {
+          const res = await apiPost({
+            action: 'logNotification',
+            type: localItem.type,
+            title: localItem.title,
+            message: localItem.message,
+            folderId: localItem.folderId,
+            folderName: localItem.folderName,
+            count: localItem.count
+          });
+          if (res && Array.isArray(res.notifications)) {
+            state.notifications = res.notifications;
+            updateNotificationBadgeUI(false);
+            if (state.notifPanelOpen) renderNotificationList();
+          }
+        } catch (e) {}
+      }
+    }
+
+    function showToast(message, type = 'info', options = {}) {
+      const container = document.getElementById('toastContainer');
+      if (!container) return;
+
+      const presets = {
+        success: {
+          title: options.title || 'Berhasil',
+          icon: 'check-circle-2',
+          ring: 'border-emerald-200/90 shadow-emerald-900/10',
+          iconBg: 'from-emerald-500 to-teal-600 text-white',
+          bar: 'bg-gradient-to-r from-emerald-500 to-teal-500',
+          accent: 'text-emerald-700'
+        },
+        error: {
+          title: options.title || 'Terjadi Kesalahan',
+          icon: 'x-circle',
+          ring: 'border-red-200/90 shadow-red-900/10',
+          iconBg: 'from-red-500 to-rose-600 text-white',
+          bar: 'bg-gradient-to-r from-red-500 to-rose-500',
+          accent: 'text-red-700'
+        },
+        warning: {
+          title: options.title || 'Perhatian',
+          icon: 'alert-triangle',
+          ring: 'border-amber-200/90 shadow-amber-900/10',
+          iconBg: 'from-amber-500 to-orange-500 text-white',
+          bar: 'bg-gradient-to-r from-amber-500 to-orange-500',
+          accent: 'text-amber-700'
+        },
+        info: {
+          title: options.title || 'Informasi',
+          icon: 'sparkles',
+          ring: 'border-blue-200/90 shadow-blue-900/10',
+          iconBg: 'from-blue-600 to-indigo-600 text-white',
+          bar: 'bg-gradient-to-r from-blue-600 to-indigo-500',
+          accent: 'text-blue-700'
+        }
+      };
+
+      const cfg = presets[type] || presets.info;
+      const duration = options.duration || 4400;
+
       const toast = document.createElement('div');
-      toast.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg text-xs font-semibold flex items-center justify-between gap-3 animate-fade-in ${colors[type] || colors.info}`;
-      toast.innerHTML = `<span>${escapeHtml(message)}</span>`;
-      container.appendChild(toast);
-      setTimeout(() => {
+      toast.style.setProperty('--toast-duration', `${duration}ms`);
+      toast.className = `pointer-events-auto relative overflow-hidden rounded-2xl bg-white/95 backdrop-blur-md border ${cfg.ring} shadow-xl toast-pop-in`;
+      toast.innerHTML = `
+        <div class="p-3.5 flex items-start gap-3">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br ${cfg.iconBg} flex items-center justify-center shadow-sm shrink-0">
+            <i data-lucide="${cfg.icon}" class="w-4 h-4"></i>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center justify-between gap-2">
+              <p class="text-xs font-extrabold ${cfg.accent} truncate">${escapeHtml(cfg.title)}</p>
+              <button type="button" class="btn-close-toast p-0.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors shrink-0" aria-label="Tutup">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <p class="text-xs text-slate-700 mt-0.5 leading-snug break-words">${escapeHtml(message)}</p>
+            ${options.showNotifAction ? `
+              <button type="button" class="btn-open-notif-from-toast mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700">
+                <i data-lucide="bell" class="w-3 h-3"></i>
+                <span>Lihat Detail Notifikasi</span>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+        <div class="h-1 w-full bg-slate-100">
+          <div class="h-full ${cfg.bar} toast-progress-bar"></div>
+        </div>
+      `;
+
+      const removeToast = () => {
+        if (!toast.parentNode) return;
         toast.style.opacity = '0';
-        toast.style.transition = 'opacity 0.25s ease';
-        setTimeout(() => toast.remove(), 260);
-      }, 3400);
+        toast.style.transform = 'translateY(-8px) scale(0.97)';
+        toast.style.transition = 'all 0.22s ease';
+        setTimeout(() => toast.remove(), 230);
+      };
+
+      const closeBtn = toast.querySelector('.btn-close-toast');
+      if (closeBtn) closeBtn.addEventListener('click', removeToast);
+
+      const openNotifBtn = toast.querySelector('.btn-open-notif-from-toast');
+      if (openNotifBtn) {
+        openNotifBtn.addEventListener('click', () => {
+          removeToast();
+          toggleNotificationPanel(true);
+        });
+      }
+
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(removeToast, duration);
     }
 
     function formatBytes(bytes) {
@@ -2495,7 +3022,60 @@
      * EVENT LISTENERS INITIALIZATION
      * ========================================================================= */
     function initEvents() {
-      document.getElementById('btnRefresh').addEventListener('click', () => loadFolder(state.currentFolderId));
+      document.getElementById('btnRefresh').addEventListener('click', () => {
+        loadFolder(state.currentFolderId);
+        loadNotifications(false);
+      });
+
+      // Notification Panel Events (Desktop kanan & Mobile bottom sheet)
+      document.getElementById('btnNotifications').addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleNotificationPanel();
+      });
+      document.getElementById('btnCloseNotifPanel').addEventListener('click', () => toggleNotificationPanel(false));
+      document.getElementById('notifBackdrop').addEventListener('click', () => toggleNotificationPanel(false));
+      document.getElementById('btnMarkAllNotifRead').addEventListener('click', () => {
+        markAllNotificationsRead();
+        showToast('Semua notifikasi telah ditandai sudah dibaca.', 'info', { title: 'Notifikasi Dibaca' });
+      });
+      document.getElementById('btnRefreshNotifs').addEventListener('click', async () => {
+        await loadNotifications(false);
+        showToast('Daftar notifikasi berhasil disegarkan.', 'info', { title: 'Notifikasi Diperbarui' });
+      });
+      document.getElementById('btnClearLocalNotifs').addEventListener('click', () => {
+        state.notifClearedAt = Date.now();
+        state.notifLastSeenAt = state.notifClearedAt;
+        try {
+          localStorage.setItem(STORAGE_KEY_NOTIF_CLEARED, String(state.notifClearedAt));
+          localStorage.setItem(STORAGE_KEY_NOTIF_SEEN, String(state.notifLastSeenAt));
+        } catch (e) {}
+        updateNotificationBadgeUI(false);
+        renderNotificationList();
+      });
+
+      document.querySelectorAll('.notif-filter-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.notifFilter = btn.getAttribute('data-notif-filter') || 'all';
+          document.querySelectorAll('.notif-filter-btn').forEach(b => {
+            const active = (b.getAttribute('data-notif-filter') || 'all') === state.notifFilter;
+            b.className = active
+              ? 'notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-blue-600 text-white shadow-xs transition-colors shrink-0'
+              : 'notif-filter-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-white transition-colors shrink-0';
+          });
+          renderNotificationList();
+        });
+      });
+
+      // Tutup panel notifikasi saat klik di luar panel pada layar desktop
+      document.addEventListener('click', (e) => {
+        if (!state.notifPanelOpen) return;
+        const panel = document.getElementById('notificationPanel');
+        const btn = document.getElementById('btnNotifications');
+        if (panel && !panel.contains(e.target) && btn && !btn.contains(e.target)) {
+          toggleNotificationPanel(false);
+        }
+      });
+
       document.getElementById('btnRetryLoad').addEventListener('click', () => loadFolder(state.currentFolderId));
       document.getElementById('btnBackToRoot').addEventListener('click', () => loadFolder(ROOT_FOLDER_ID));
 
@@ -2627,6 +3207,7 @@
             'success'
           );
           await loadFolder(ROOT_FOLDER_ID);
+          await loadNotifications(true);
         } catch (err) {
           showToast(err.message || 'Gagal menyinkronkan API Key ke backend.', 'error');
         } finally {
@@ -2711,8 +3292,26 @@
 
         try {
           if (state.folderModalMode === 'create') {
-            await apiPost({ action: 'createFolder', parentId: state.currentFolderId, name });
-            showToast(`Folder "${name}" berhasil dibuat.`, 'success');
+            const createRes = await apiPost({ action: 'createFolder', parentId: state.currentFolderId, name });
+            const currFolderObj = state.breadcrumbs[state.breadcrumbs.length - 1];
+            const currFolderName = currFolderObj ? currFolderObj.name : 'Foto Kegiatan Balai';
+            const createdFolderId = (createRes && createRes.folder && createRes.folder.id) ? createRes.folder.id : state.currentFolderId;
+
+            pushActivityNotification({
+              id: (createRes && createRes.notification && createRes.notification.id) || undefined,
+              type: 'create_folder',
+              title: 'Folder Baru Dibuat',
+              message: `Folder "${name}" dibuat di "${currFolderName}".`,
+              folderId: createdFolderId,
+              folderName: name,
+              count: 1,
+              createdAt: (createRes && createRes.notification && createRes.notification.createdAt) || new Date().toISOString()
+            }, state.isDemo);
+
+            showToast(`Folder "${name}" berhasil dibuat di "${currFolderName}".`, 'success', {
+              title: 'Folder Baru Dibuat',
+              showNotifAction: true
+            });
           } else {
             await apiPost({
               action: 'renameFolder',
@@ -2936,6 +3535,30 @@
         applyLightboxTransform();
       });
 
+      // Touch drag-to-pan pada layar mobile saat foto diperbesar
+      lbImg.addEventListener('touchstart', (e) => {
+        if (state.lightboxZoom <= 1 || e.touches.length !== 1) return;
+        state.isPanning = true;
+        state.panMoved = false;
+        state.panStartX = e.touches[0].clientX - state.lightboxPanX;
+        state.panStartY = e.touches[0].clientY - state.lightboxPanY;
+      }, { passive: true });
+
+      lbImg.addEventListener('touchmove', (e) => {
+        if (!state.isPanning || e.touches.length !== 1) return;
+        e.preventDefault();
+        state.panMoved = true;
+        state.lightboxPanX = e.touches[0].clientX - state.panStartX;
+        state.lightboxPanY = e.touches[0].clientY - state.panStartY;
+        applyLightboxTransform();
+      }, { passive: false });
+
+      lbImg.addEventListener('touchend', () => {
+        if (!state.isPanning) return;
+        state.isPanning = false;
+        applyLightboxTransform();
+      });
+
       lbImg.addEventListener('click', () => {
         if (state.panMoved) {
           state.panMoved = false;
@@ -2965,6 +3588,10 @@
       });
 
       document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && state.notifPanelOpen) {
+          toggleNotificationPanel(false);
+          return;
+        }
         const lbOpen = !document.getElementById('lightboxModal').classList.contains('hidden');
         if (!lbOpen) return;
         if (e.key === 'Escape') showElement('lightboxModal', false);
@@ -2981,9 +3608,11 @@
      * ========================================================================= */
     document.addEventListener('DOMContentLoaded', () => {
       lucide.createIcons();
+      initNotificationPrefs();
       initEvents();
       loadSavedConfig();
       loadFolder(ROOT_FOLDER_ID);
+      loadNotifications(true);
     });
   </script>
 </body>
