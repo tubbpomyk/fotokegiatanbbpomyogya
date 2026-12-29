@@ -314,12 +314,18 @@
             <span id="statSize" class="hidden sm:inline font-medium text-slate-600">0 KB</span>
           </div>
 
-          <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-            <button id="btnViewGrid" type="button" class="p-1.5 rounded-lg bg-white text-blue-600 shadow-xs" title="Tampilan Grid">
-              <i data-lucide="layout-grid" class="w-4 h-4"></i>
+          <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 gap-0.5" role="group" aria-label="Pilih tampilan Folder dan File">
+            <button id="btnViewGrid" type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-xs transition-all"
+              title="Tampilan View Large (Kartu Besar untuk Folder &amp; File)">
+              <i data-lucide="layout-grid" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>View Large</span>
             </button>
-            <button id="btnViewList" type="button" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800" title="Tampilan Daftar">
-              <i data-lucide="list" class="w-4 h-4"></i>
+            <button id="btnViewList" type="button"
+              class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all"
+              title="Tampilan List Detail (Daftar Lengkap untuk Folder &amp; File)">
+              <i data-lucide="list" class="w-3.5 h-3.5 shrink-0"></i>
+              <span>List Detail</span>
             </button>
           </div>
         </div>
@@ -985,6 +991,7 @@
     const STORAGE_KEY_NOTIF_SEEN = 'drivevault_notif_last_seen';
     const STORAGE_KEY_NOTIF_CLEARED = 'drivevault_notif_cleared_at';
     const STORAGE_KEY_DEMO_NOTIFS = 'drivevault_demo_notifs';
+    const STORAGE_KEY_VIEWMODE = 'drivevault_view_mode';
     const NOTIF_RETENTION_DAYS = 7;
     const NOTIF_RETENTION_MS = NOTIF_RETENTION_DAYS * 24 * 60 * 60 * 1000; // Otomatis hapus setelah 7 hari
     const MAX_FILE_SIZE_BYTES = 20 * 1024 * 1024; // Maks 20 MB per foto
@@ -1699,6 +1706,193 @@
       return { folders, files };
     }
 
+    function getFileFormatLabel(file) {
+      const name = String((file && file.name) || '');
+      const extMatch = name.match(/\.([a-zA-Z0-9]{2,6})$/);
+      if (extMatch) return extMatch[1].toUpperCase();
+      const mime = String((file && file.mimeType) || '');
+      if (mime.includes('/')) return mime.split('/')[1].toUpperCase().replace('JPEG', 'JPG');
+      return 'IMG';
+    }
+
+    function updateViewModeUI() {
+      const btnLarge = document.getElementById('btnViewGrid');
+      const btnList = document.getElementById('btnViewList');
+      if (!btnLarge || !btnList) return;
+      const isLarge = state.viewMode !== 'list';
+      btnLarge.className = isLarge
+        ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-xs transition-all'
+        : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+      btnList.className = !isLarge
+        ? 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-600 shadow-xs transition-all'
+        : 'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-slate-800 transition-all';
+    }
+
+    function setViewMode(mode, persist = true) {
+      state.viewMode = mode === 'list' ? 'list' : 'grid';
+      if (persist) {
+        try { localStorage.setItem(STORAGE_KEY_VIEWMODE, state.viewMode); } catch (e) {}
+      }
+      updateViewModeUI();
+      renderContent();
+    }
+
+    function bindFolderCardEvents(el, folder, key) {
+      const chkEl = el.querySelector('.folder-chk');
+      if (chkEl) {
+        chkEl.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSelectKey(key);
+        });
+      }
+
+      el.addEventListener('click', (e) => {
+        if (
+          e.target.closest('.folder-chk') ||
+          e.target.closest('.btn-download-folder') ||
+          e.target.closest('.btn-rename-folder') ||
+          e.target.closest('.btn-delete-folder')
+        ) return;
+        if (state.selectMode) {
+          toggleSelectKey(key);
+        } else {
+          loadFolder(folder.id);
+        }
+      });
+
+      const dlFolderBtn = el.querySelector('.btn-download-folder');
+      if (dlFolderBtn) {
+        dlFolderBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          downloadSingleFolderAsZip(folder.id, folder.name);
+        });
+      }
+
+      const renameBtn = el.querySelector('.btn-rename-folder');
+      if (renameBtn) {
+        renameBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          promptPasswordForAction('Edit nama folder memerlukan verifikasi password.', 'server', () => {
+            openFolderModal('rename', folder);
+          });
+        });
+      }
+
+      const delBtn = el.querySelector('.btn-delete-folder');
+      if (delBtn) {
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          promptPasswordForAction('Menghapus folder memerlukan verifikasi password.', 'server', () => {
+            openDeleteConfirm([{ id: folder.id, type: 'folder', name: folder.name }]);
+          });
+        });
+      }
+    }
+
+    function createFolderLargeCard(folder) {
+      const key = `folder:${folder.id}`;
+      const selected = state.selectedKeys.has(key);
+
+      const card = document.createElement('div');
+      card.className = `group relative flex flex-col justify-between gap-3.5 p-4 sm:p-5 rounded-2xl border transition-all cursor-pointer bg-white ${
+        selected
+          ? 'border-blue-500 ring-2 ring-blue-100 bg-blue-50/40 shadow-sm'
+          : 'border-slate-200/90 hover:border-blue-300 hover:shadow-md'
+      }`;
+
+      card.innerHTML = `
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <input type="checkbox" ${selected ? 'checked' : ''}
+              class="folder-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+              title="Centang folder untuk memunculkan tombol Download Folder" />
+            <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-amber-50 to-orange-100/80 border border-amber-200/60 text-amber-500 flex items-center justify-center shadow-xs shrink-0">
+              <i data-lucide="folder" class="w-7 h-7 fill-amber-200/80"></i>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1 shrink-0 ${selected ? 'opacity-100' : (state.selectMode ? 'hidden' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100')} transition-opacity">
+            ${selected ? `
+              <button type="button" class="btn-download-folder inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold transition-colors" title="Download Folder (ZIP)">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">ZIP</span>
+              </button>
+            ` : ''}
+            ${!state.selectMode ? `
+              <button type="button" class="btn-rename-folder p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama Folder">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button type="button" class="btn-delete-folder p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Folder">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="min-w-0 space-y-1">
+          <p class="text-sm sm:text-base font-bold text-slate-800 line-clamp-2 leading-snug" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</p>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-1 border-t border-slate-100">
+            <span class="inline-flex items-center gap-1 font-semibold text-amber-600/90">
+              <i data-lucide="folder-open" class="w-3 h-3"></i>
+              <span>Folder</span>
+            </span>
+            <span class="truncate">${formatDate(folder.updatedAt)}</span>
+          </div>
+        </div>
+      `;
+
+      bindFolderCardEvents(card, folder, key);
+      return card;
+    }
+
+    function createFolderListRow(folder) {
+      const key = `folder:${folder.id}`;
+      const selected = state.selectedKeys.has(key);
+
+      const row = document.createElement('div');
+      row.className = `group grid grid-cols-12 items-center gap-2 sm:gap-3 px-3.5 sm:px-4 py-3 cursor-pointer transition-colors ${
+        selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+      }`;
+
+      row.innerHTML = `
+        <div class="col-span-8 sm:col-span-6 flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <input type="checkbox" ${selected ? 'checked' : ''}
+            class="folder-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+            title="Centang folder untuk memunculkan tombol Download Folder" />
+          <div class="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200/60 text-amber-500 flex items-center justify-center shrink-0">
+            <i data-lucide="folder" class="w-4 h-4 fill-amber-200/70"></i>
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs sm:text-sm font-semibold text-slate-800 truncate" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</p>
+            <p class="text-[11px] text-slate-400 sm:hidden truncate">${formatDate(folder.updatedAt)}</p>
+          </div>
+        </div>
+        <div class="hidden sm:flex sm:col-span-2 items-center">
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200/80">Folder</span>
+        </div>
+        <div class="hidden sm:block sm:col-span-2 text-xs text-slate-500 truncate">${formatDate(folder.updatedAt)}</div>
+        <div class="col-span-4 sm:col-span-2 flex items-center justify-end gap-1 shrink-0">
+          ${selected ? `
+            <button type="button" class="btn-download-folder inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold transition-colors" title="Download Folder (ZIP)">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i>
+              <span class="hidden md:inline">ZIP</span>
+            </button>
+          ` : ''}
+          ${!state.selectMode ? `
+            <button type="button" class="btn-rename-folder p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama Folder">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" class="btn-delete-folder p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Folder">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          ` : ''}
+        </div>
+      `;
+
+      bindFolderCardEvents(row, folder, key);
+      return row;
+    }
+
     function renderContent() {
       const { folders, files } = getFilteredAndSorted();
 
@@ -1712,114 +1906,56 @@
       showElement('foldersSection', folders.length > 0);
       showElement('photosSection', files.length > 0);
 
-      // Render Folders
+      // Render Folders (mendukung View Large & List Detail)
       document.getElementById('folderSectionCount').textContent = folders.length;
       const fContainer = document.getElementById('foldersContainer');
       fContainer.innerHTML = '';
 
-      folders.forEach(folder => {
-        const key = `folder:${folder.id}`;
-        const selected = state.selectedKeys.has(key);
-
-        const card = document.createElement('div');
-        card.className = `group relative flex items-center justify-between gap-2 p-3.5 rounded-2xl border transition-all cursor-pointer bg-white ${
-          selected
-            ? 'border-blue-500 ring-2 ring-blue-100 bg-blue-50/40'
-            : 'border-slate-200/90 hover:border-blue-300 hover:shadow-sm'
-        }`;
-
-        card.innerHTML = `
-          <div class="flex items-center gap-3 min-w-0 flex-1">
-            <input type="checkbox" ${selected ? 'checked' : ''}
-              class="folder-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
-              title="Centang folder untuk memunculkan tombol Download Folder" />
-            <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
-              <i data-lucide="folder" class="w-5 h-5 fill-amber-200/70"></i>
-            </div>
-            <div class="min-w-0">
-              <p class="text-sm font-semibold text-slate-800 truncate" title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</p>
-              <p class="text-[11px] text-slate-400 truncate">${formatDate(folder.updatedAt)}</p>
-            </div>
-          </div>
-          <div class="flex items-center gap-1 shrink-0 ${selected ? 'opacity-100' : (state.selectMode ? 'hidden' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100')} transition-opacity">
-            ${selected ? `
-              <button type="button" class="btn-download-folder p-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors" title="Download Folder (ZIP)">
-                <i data-lucide="download" class="w-3.5 h-3.5"></i>
-              </button>
-            ` : ''}
-            ${!state.selectMode ? `
-              <button type="button" class="btn-rename-folder p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama Folder">
-                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-              </button>
-              <button type="button" class="btn-delete-folder p-1.5 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Folder">
-                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-              </button>
-            ` : ''}
-          </div>
+      if (state.viewMode === 'list') {
+        fContainer.className = 'bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs';
+        const fHeader = document.createElement('div');
+        fHeader.className = 'hidden sm:grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500';
+        fHeader.innerHTML = `
+          <div class="col-span-6">Nama Folder</div>
+          <div class="col-span-2">Tipe</div>
+          <div class="col-span-2">Diperbarui</div>
+          <div class="col-span-2 text-right">Aksi</div>
         `;
-
-        const chkEl = card.querySelector('.folder-chk');
-        if (chkEl) {
-          chkEl.addEventListener('click', (e) => {
-            e.stopPropagation();
-            toggleSelectKey(key);
-          });
-        }
-
-        card.addEventListener('click', (e) => {
-          if (e.target.closest('.folder-chk') || e.target.closest('.btn-download-folder') || e.target.closest('.btn-rename-folder') || e.target.closest('.btn-delete-folder')) return;
-          if (state.selectMode) {
-            toggleSelectKey(key);
-          } else {
-            loadFolder(folder.id);
-          }
+        fContainer.appendChild(fHeader);
+        folders.forEach(folder => {
+          fContainer.appendChild(createFolderListRow(folder));
         });
+      } else {
+        fContainer.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4';
+        folders.forEach(folder => {
+          fContainer.appendChild(createFolderLargeCard(folder));
+        });
+      }
 
-        const dlFolderBtn = card.querySelector('.btn-download-folder');
-        if (dlFolderBtn) {
-          dlFolderBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            downloadSingleFolderAsZip(folder.id, folder.name);
-          });
-        }
-
-        const renameBtn = card.querySelector('.btn-rename-folder');
-        if (renameBtn) {
-          renameBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            promptPasswordForAction('Edit nama folder memerlukan verifikasi password.', 'server', () => {
-              openFolderModal('rename', folder);
-            });
-          });
-        }
-
-        const delBtn = card.querySelector('.btn-delete-folder');
-        if (delBtn) {
-          delBtn.addEventListener('click', (e) => {
-            e.stopPropagation();
-            promptPasswordForAction('Menghapus folder memerlukan verifikasi password.', 'server', () => {
-              openDeleteConfirm([{ id: folder.id, type: 'folder', name: folder.name }]);
-            });
-          });
-        }
-
-        fContainer.appendChild(card);
-      });
-
-      // Render Photos
+      // Render Photos (mendukung View Large & List Detail)
       document.getElementById('photoSectionCount').textContent = files.length;
       const pContainer = document.getElementById('photosContainer');
       pContainer.innerHTML = '';
 
-      if (state.viewMode === 'grid') {
-        pContainer.className = 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-4';
-        files.forEach((file, index) => {
-          pContainer.appendChild(createPhotoGridCard(file, index, files));
-        });
-      } else {
-        pContainer.className = 'bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden';
+      if (state.viewMode === 'list') {
+        pContainer.className = 'bg-white rounded-2xl border border-slate-200/80 divide-y divide-slate-100 overflow-hidden shadow-xs';
+        const pHeader = document.createElement('div');
+        pHeader.className = 'hidden sm:grid grid-cols-12 gap-3 px-4 py-2.5 bg-slate-50/90 text-[11px] font-bold uppercase tracking-wider text-slate-500';
+        pHeader.innerHTML = `
+          <div class="col-span-5">Nama File Foto</div>
+          <div class="col-span-1">Format</div>
+          <div class="col-span-2">Ukuran</div>
+          <div class="col-span-2">Diperbarui</div>
+          <div class="col-span-2 text-right">Aksi</div>
+        `;
+        pContainer.appendChild(pHeader);
         files.forEach((file, index) => {
           pContainer.appendChild(createPhotoListRow(file, index, files));
+        });
+      } else {
+        pContainer.className = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5';
+        files.forEach((file, index) => {
+          pContainer.appendChild(createPhotoGridCard(file, index, files));
         });
       }
 
@@ -1830,49 +1966,53 @@
       const key = `file:${file.id}`;
       const selected = state.selectedKeys.has(key);
       const safeThumb = isSafeImageUrl(file.thumbnailUrl) ? file.thumbnailUrl : '';
+      const fmtLabel = getFileFormatLabel(file);
 
       const card = document.createElement('div');
       card.className = `photo-card group relative rounded-2xl overflow-hidden bg-white border transition-all cursor-pointer ${
         selected
-          ? 'border-blue-500 ring-2 ring-blue-200'
-          : 'border-slate-200/90 hover:border-blue-300 hover:shadow-md'
+          ? 'border-blue-500 ring-2 ring-blue-200 shadow-md'
+          : 'border-slate-200/90 hover:border-blue-300 hover:shadow-lg'
       }`;
 
       card.innerHTML = `
-        <div class="relative aspect-[4/3] bg-slate-100 overflow-hidden">
+        <div class="relative aspect-[16/10] bg-slate-100 overflow-hidden">
           <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(file.name)}" loading="lazy"
             class="photo-card-img w-full h-full object-cover" />
-          <div class="absolute inset-0 bg-gradient-to-t from-slate-900/50 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
+          <div class="absolute inset-0 bg-gradient-to-t from-slate-900/55 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity"></div>
 
           <!-- Checkbox Overlay -->
-          <div class="absolute top-2 left-2 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
-            <button type="button" class="btn-toggle-chk w-6 h-6 rounded-lg flex items-center justify-center border shadow-xs transition-colors ${
+          <div class="absolute top-2.5 left-2.5 z-10 ${state.selectMode || selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity">
+            <button type="button" class="btn-toggle-chk w-7 h-7 rounded-lg flex items-center justify-center border shadow-xs transition-colors ${
               selected ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white/90 border-slate-300 text-transparent hover:border-blue-500'
             }" title="Pilih Foto">
-              <i data-lucide="check" class="w-3.5 h-3.5"></i>
+              <i data-lucide="check" class="w-4 h-4"></i>
             </button>
           </div>
 
           <!-- Quick Rename, Download & Delete Buttons -->
           ${!state.selectMode ? `
-            <div class="absolute top-2 right-2 z-10 flex items-center gap-1 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
-              <button type="button" class="btn-rename-photo w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-blue-600 text-white flex items-center justify-center transition-colors" title="Edit Nama File">
+            <div class="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-all">
+              <button type="button" class="btn-rename-photo w-8 h-8 rounded-lg bg-slate-900/70 hover:bg-blue-600 text-white flex items-center justify-center transition-colors" title="Edit Nama File">
                 <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" class="btn-dl-photo w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-emerald-600 text-white flex items-center justify-center transition-colors" title="Download Foto">
+              <button type="button" class="btn-dl-photo w-8 h-8 rounded-lg bg-slate-900/70 hover:bg-emerald-600 text-white flex items-center justify-center transition-colors" title="Download Foto">
                 <i data-lucide="download" class="w-3.5 h-3.5"></i>
               </button>
-              <button type="button" class="btn-del-photo w-7 h-7 rounded-lg bg-slate-900/65 hover:bg-red-600 text-white flex items-center justify-center transition-colors" title="Hapus Foto">
+              <button type="button" class="btn-del-photo w-8 h-8 rounded-lg bg-slate-900/70 hover:bg-red-600 text-white flex items-center justify-center transition-colors" title="Hapus Foto">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
           ` : ''}
         </div>
-        <div class="p-2.5">
-          <p class="text-xs font-semibold text-slate-800 truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</p>
-          <div class="flex items-center justify-between text-[11px] text-slate-400 mt-0.5">
-            <span>${formatBytes(file.size)}</span>
-            <span>${formatDateShort(file.updatedAt)}</span>
+        <div class="p-3.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <p class="text-sm font-bold text-slate-800 truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</p>
+            <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200/70 shrink-0">${escapeHtml(fmtLabel)}</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-400">
+            <span class="font-medium text-slate-500">${formatBytes(file.size)}</span>
+            <span>${formatDate(file.updatedAt)}</span>
           </div>
         </div>
       `;
@@ -1928,41 +2068,55 @@
       const key = `file:${file.id}`;
       const selected = state.selectedKeys.has(key);
       const safeThumb = isSafeImageUrl(file.thumbnailUrl) ? file.thumbnailUrl : '';
+      const fmtLabel = getFileFormatLabel(file);
 
       const row = document.createElement('div');
-      row.className = `flex items-center justify-between gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
+      row.className = `grid grid-cols-12 items-center gap-2 sm:gap-3 px-3.5 sm:px-4 py-2.5 cursor-pointer transition-colors ${
         selected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
       }`;
 
       row.innerHTML = `
-        <div class="flex items-center gap-3 min-w-0 flex-1">
-          ${state.selectMode ? `
-            <input type="checkbox" ${selected ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-blue-600 shrink-0" />
-          ` : ''}
+        <div class="col-span-8 sm:col-span-5 flex items-center gap-2.5 sm:gap-3 min-w-0">
+          <input type="checkbox" ${selected ? 'checked' : ''}
+            class="photo-list-chk w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 shrink-0 cursor-pointer"
+            title="Pilih Foto" />
           <img src="${escapeHtml(safeThumb)}" alt="${escapeHtml(file.name)}" loading="lazy"
-            class="w-11 h-11 rounded-lg object-cover bg-slate-100 border border-slate-200 shrink-0" />
+            class="w-11 h-11 rounded-xl object-cover bg-slate-100 border border-slate-200 shrink-0" />
           <div class="min-w-0">
-            <p class="text-sm font-semibold text-slate-800 truncate">${escapeHtml(file.name)}</p>
-            <p class="text-xs text-slate-400">${formatBytes(file.size)} • ${formatDate(file.updatedAt)}</p>
+            <p class="text-xs sm:text-sm font-semibold text-slate-800 truncate" title="${escapeHtml(file.name)}">${escapeHtml(file.name)}</p>
+            <p class="text-[11px] text-slate-400 sm:hidden truncate">${escapeHtml(fmtLabel)} • ${formatBytes(file.size)} • ${formatDateShort(file.updatedAt)}</p>
           </div>
         </div>
-        <div class="flex items-center gap-1 shrink-0">
-          <button type="button" class="btn-view-list p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Lihat Popup Preview">
+        <div class="hidden sm:flex sm:col-span-1 items-center">
+          <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200/70">${escapeHtml(fmtLabel)}</span>
+        </div>
+        <div class="hidden sm:block sm:col-span-2 text-xs font-medium text-slate-600 tabular-nums">${formatBytes(file.size)}</div>
+        <div class="hidden sm:block sm:col-span-2 text-xs text-slate-500 truncate">${formatDate(file.updatedAt)}</div>
+        <div class="col-span-4 sm:col-span-2 flex items-center justify-end gap-0.5 sm:gap-1 shrink-0">
+          <button type="button" class="btn-view-list p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Lihat Popup Preview">
             <i data-lucide="eye" class="w-4 h-4"></i>
           </button>
-          <button type="button" class="btn-rename-list p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama File">
+          <button type="button" class="btn-rename-list p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50" title="Edit Nama File">
             <i data-lucide="pencil" class="w-4 h-4"></i>
           </button>
-          <button type="button" class="btn-dl-list p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50" title="Download Foto">
+          <button type="button" class="btn-dl-list p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50" title="Download Foto">
             <i data-lucide="download" class="w-4 h-4"></i>
           </button>
-          <button type="button" class="btn-del-list p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Foto">
+          <button type="button" class="btn-del-list p-1.5 sm:p-2 rounded-lg text-slate-500 hover:text-red-600 hover:bg-red-50" title="Hapus Foto">
             <i data-lucide="trash-2" class="w-4 h-4"></i>
           </button>
         </div>
       `;
 
       attachImageFallback(row.querySelector('img'), file.id);
+
+      const listChk = row.querySelector('.photo-list-chk');
+      if (listChk) {
+        listChk.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleSelectKey(key);
+        });
+      }
 
       row.querySelector('.btn-view-list').addEventListener('click', (e) => {
         e.stopPropagation();
@@ -1988,7 +2142,8 @@
         });
       });
 
-      row.addEventListener('click', () => {
+      row.addEventListener('click', (e) => {
+        if (e.target.closest('.photo-list-chk')) return;
         if (state.selectMode) {
           toggleSelectKey(key);
         } else {
@@ -4847,18 +5002,8 @@
         renderContent();
       });
 
-      document.getElementById('btnViewGrid').addEventListener('click', () => {
-        state.viewMode = 'grid';
-        document.getElementById('btnViewGrid').className = 'p-1.5 rounded-lg bg-white text-blue-600 shadow-xs';
-        document.getElementById('btnViewList').className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800';
-        renderContent();
-      });
-      document.getElementById('btnViewList').addEventListener('click', () => {
-        state.viewMode = 'list';
-        document.getElementById('btnViewList').className = 'p-1.5 rounded-lg bg-white text-blue-600 shadow-xs';
-        document.getElementById('btnViewGrid').className = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-800';
-        renderContent();
-      });
+      document.getElementById('btnViewGrid').addEventListener('click', () => setViewMode('grid', true));
+      document.getElementById('btnViewList').addEventListener('click', () => setViewMode('list', true));
 
       // Selection Mode
       document.getElementById('btnSelectMode').addEventListener('click', () => setSelectMode(!state.selectMode));
@@ -5042,6 +5187,13 @@
      * ========================================================================= */
     document.addEventListener('DOMContentLoaded', () => {
       lucide.createIcons();
+      try {
+        const savedView = localStorage.getItem(STORAGE_KEY_VIEWMODE);
+        if (savedView === 'list' || savedView === 'grid') {
+          state.viewMode = savedView;
+        }
+      } catch (e) {}
+      updateViewModeUI();
       initNotificationPrefs();
       initEvents();
       loadSavedConfig();
