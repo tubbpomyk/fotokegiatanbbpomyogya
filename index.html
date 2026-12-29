@@ -2892,43 +2892,159 @@
       }
     }
 
+    function blobToDataUrl(blob) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Gagal membaca file lokal.'));
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(blob);
+      });
+    }
+
     async function prepareBinaryForDirectUpload(file, optimize) {
       const defaultMime = file.type || 'image/jpeg';
-      if (!optimize || /gif/i.test(defaultMime) || file.size < 500 * 1024) {
-        return { blob: file, fileName: file.name, mimeType: defaultMime };
+      const fallbackResult = { blob: file, fileName: file.name, mimeType: defaultMime, compressed: false };
+
+      // Lewati kompresi jika tidak dicentang, file GIF/HEIC/HEIF/AVIF (tidak selalu didukung decode Canvas browser), atau < 500 KB
+      if (
+        !optimize ||
+        /gif|heic|heif|avif/i.test(defaultMime) ||
+        /\.(gif|heic|heif|avif)$/i.test(file.name || '') ||
+        file.size < 500 * 1024
+      ) {
+        return fallbackResult;
       }
 
-      return new Promise((resolve) => {
-        const objUrl = URL.createObjectURL(file);
-        const img = new Image();
-        img.onerror = () => {
-          URL.revokeObjectURL(objUrl);
-          resolve({ blob: file, fileName: file.name, mimeType: defaultMime });
-        };
-        img.onload = () => {
-          URL.revokeObjectURL(objUrl);
-          const MAX_DIM = 2200;
-          let { width, height } = img;
+      const MAX_DIM = 2048;
+      const COMPRESS_TIMEOUT_MS = 6000;
+
+      const compressTask = async () => {
+        let bitmap = null;
+        let canvas = null;
+        try {
+          let srcEl = null;
+          let width = 0;
+          let height = 0;
+
+          // Jalur 1 (Tercepat & Off-Main-Thread): createImageBitmap
+          if (typeof createImageBitmap === 'function') {
+            try {
+              bitmap = await createImageBitmap(file);
+              srcEl = bitmap;
+              width = bitmap.width;
+              height = bitmap.height;
+            } catch (bmErr) {
+              bitmap = null;
+            }
+          }
+
+          // Jalur 2 (Fallback browser lama): Image + ObjectURL
+          if (!srcEl) {
+            srcEl = await new Promise((resolve, reject) => {
+              const objUrl = URL.createObjectURL(file);
+              const img = new Image();
+              img.onerror = () => {
+                URL.revokeObjectURL(objUrl);
+                reject(new Error('Decode gambar gagal'));
+              };
+              img.onload = () => {
+                URL.revokeObjectURL(objUrl);
+                resolve(img);
+              };
+              img.src = objUrl;
+            });
+            width = srcEl.naturalWidth || srcEl.width || 0;
+            height = srcEl.naturalHeight || srcEl.height || 0;
+          }
+
+          if (!width || !height) return fallbackResult;
+
           if (width > MAX_DIM || height > MAX_DIM) {
             const ratio = Math.min(MAX_DIM / width, MAX_DIM / height);
-            width = Math.round(width * ratio);
-            height = Math.round(height * ratio);
+            width = Math.max(1, Math.round(width * ratio));
+            height = Math.max(1, Math.round(height * ratio));
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, width, height);
-          canvas.toBlob((outBlob) => {
-            if (!outBlob || outBlob.size >= file.size) {
-              resolve({ blob: file, fileName: file.name, mimeType: defaultMime });
-            } else {
-              const outName = file.name.replace(/\.(png|bmp|heic|heif)$/i, '.jpg');
-              resolve({ blob: outBlob, fileName: outName, mimeType: 'image/jpeg' });
+
+          // Gunakan OffscreenCanvas jika tersedia (lebih ringan di memori), fallback ke HTMLCanvasElement
+          let outBlob = null;
+          if (typeof OffscreenCanvas !== 'undefined') {
+            try {
+              const off = new OffscreenCanvas(width, height);
+              const octx = off.getContext('2d');
+              if (octx) {
+                octx.drawImage(srcEl, 0, 0, width, height);
+                outBlob = await off.convertToBlob({ type: 'image/jpeg', quality: 0.86 });
+              }
+            } catch (offErr) {
+              outBlob = null;
             }
-          }, 'image/jpeg', 0.86);
-        };
-        img.src = objUrl;
+          }
+
+          if (!outBlob) {
+            canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return fallbackResult;
+            ctx.drawImage(srcEl, 0, 0, width, height);
+            outBlob = await new Promise((resolve) => {
+              try {
+                canvas.toBlob((b) => resolve(b || null), 'image/jpeg', 0.86);
+              } catch (e) {
+                resolve(null);
+              }
+            });
+          }
+
+          if (!outBlob || outBlob.size === 0 || outBlob.size >= file.size) {
+            return fallbackResult;
+          }
+
+          const outName = file.name.replace(/\.(png|bmp|webp)$/i, '.jpg');
+          return {
+            blob: outBlob,
+            fileName: outName,
+            mimeType: 'image/jpeg',
+            compressed: true
+          };
+        } catch (err) {
+          return fallbackResult;
+        } finally {
+          if (bitmap && typeof bitmap.close === 'function') {
+            try { bitmap.close(); } catch (e) {}
+          }
+          if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+          }
+        }
+      };
+
+      // Pengaman anti-stuck: jika kompresi 1 file melebihi 6 detik, otomatis pakai file asli
+      return new Promise((resolve) => {
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            resolve(fallbackResult);
+          }
+        }, COMPRESS_TIMEOUT_MS);
+
+        compressTask()
+          .then((res) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(res || fallbackResult);
+            }
+          })
+          .catch(() => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(fallbackResult);
+            }
+          });
       });
     }
 
@@ -3079,7 +3195,7 @@
       const itemStatus = new Array(validItems.length).fill('pending'); // pending | uploading | done | fail | cancelled
       const itemBytesTotal = validItems.map(it => Math.max(1, it.file.size || 1));
       const itemBytesLoaded = new Array(validItems.length).fill(0);
-      const totalBytesAll = itemBytesTotal.reduce((a, b) => a + b, 0);
+      let totalBytesAll = itemBytesTotal.reduce((a, b) => a + b, 0);
       const uploadStartedAt = Date.now();
       let lastUiTick = 0;
 
@@ -3239,9 +3355,15 @@
         typeof window !== 'undefined' && window.location && /^https?:\/\//i.test(window.location.origin);
 
       if (canTryDirect) {
-        setUploadAnimatedStatus('Mengunggah langsung ke server Google Drive (jalur cepat paralel)...');
-        const SESSION_CHUNK = 20;
+        setUploadAnimatedStatus(
+          optimize
+            ? 'Mengompresi & mengunggah langsung ke Google Drive (jalur cepat paralel)...'
+            : 'Mengunggah langsung ke server Google Drive (jalur cepat paralel)...'
+        );
+        // Saat Kompresi Pintar aktif, gunakan chunk 6 file agar upload langsung mulai dalam 1-2 detik (tidak menunggu 20 file sekaligus)
+        const SESSION_CHUNK = optimize ? 6 : 20;
         const DIRECT_CONCURRENCY = 6;
+        const PREP_CONCURRENCY = optimize ? 3 : 6;
         let fallbackToBatch = false;
         const fallbackIndices = [];
 
@@ -3256,36 +3378,72 @@
           }
 
           const chunkEnd = Math.min(validItems.length, chunkStart + SESSION_CHUNK);
-          const chunkIndices = [];
-          const preparedChunk = {};
-          const sessionMeta = [];
+          const rawIndices = [];
+          for (let idx = chunkStart; idx < chunkEnd; idx++) rawIndices.push(idx);
 
-          // Siapkan biner & validasi magic bytes untuk chunk ini
-          for (let idx = chunkStart; idx < chunkEnd; idx++) {
-            if (state.uploadCancelled) break;
-            const it = validItems[idx];
-            const isValidImg = await checkClientMagicBytes(it.file);
-            if (!isValidImg) {
-              itemStatus[idx] = 'fail';
-              failCount++;
-              doneCount++;
-              itemBytesLoaded[idx] = itemBytesTotal[idx];
-              updateRowState(idx, 'fail', 'Bukan gambar', 'Validasi keamanan: isi file bukan gambar asli.');
-              refreshProgressBar();
-              continue;
-            }
-            const prep = await prepareBinaryForDirectUpload(it.file, optimize);
-            const { targetFolderId } = getTargetFolderForItem(it);
-            preparedChunk[idx] = { ...prep, targetFolderId };
-            itemBytesTotal[idx] = Math.max(1, prep.blob.size || 1);
-            chunkIndices.push(idx);
-            sessionMeta.push({
-              folderId: targetFolderId,
-              fileName: prep.fileName,
-              mimeType: prep.mimeType,
-              fileSize: prep.blob.size
-            });
+          const preparedChunk = {};
+          let prepCursor = 0;
+          let prepDone = 0;
+
+          if (optimize) {
+            currentFileLabel.textContent = `Mengompresi foto ${chunkStart + 1}–${chunkEnd} dari ${validItems.length}...`;
           }
+
+          // Siapkan biner & kompresi secara paralel (anti-stuck) sambil menampilkan status live di tiap baris
+          async function prepWorker() {
+            while (prepCursor < rawIndices.length) {
+              if (state.uploadCancelled) break;
+              const idx = rawIndices[prepCursor++];
+              const it = validItems[idx];
+
+              if (optimize) {
+                updateRowState(idx, 'uploading', 'Kompresi...');
+              }
+
+              const isValidImg = await checkClientMagicBytes(it.file);
+              if (state.uploadCancelled) break;
+              if (!isValidImg) {
+                itemStatus[idx] = 'fail';
+                failCount++;
+                doneCount++;
+                itemBytesLoaded[idx] = itemBytesTotal[idx];
+                updateRowState(idx, 'fail', 'Bukan gambar', 'Validasi keamanan: isi file bukan gambar asli.');
+                refreshProgressBar();
+                continue;
+              }
+
+              const prep = await prepareBinaryForDirectUpload(it.file, optimize);
+              if (state.uploadCancelled) break;
+
+              const { targetFolderId } = getTargetFolderForItem(it);
+              const prevTotal = itemBytesTotal[idx];
+              const nextTotal = Math.max(1, prep.blob.size || 1);
+              itemBytesTotal[idx] = nextTotal;
+              totalBytesAll = Math.max(1, totalBytesAll + (nextTotal - prevTotal));
+
+              preparedChunk[idx] = { ...prep, targetFolderId };
+              prepDone++;
+              if (optimize) {
+                updateRowState(idx, 'uploading', 'Siap kirim...');
+                currentFileLabel.textContent = `Kompresi selesai (${chunkStart + prepDone}/${validItems.length}): ${it.relativePath || prep.fileName}`;
+              }
+            }
+          }
+
+          await Promise.all(
+            Array.from({ length: Math.min(PREP_CONCURRENCY, rawIndices.length) }, prepWorker)
+          );
+
+          const chunkIndices = rawIndices.filter(idx => Boolean(preparedChunk[idx]));
+          const sessionMeta = chunkIndices.map(idx => {
+            const p = preparedChunk[idx];
+            return {
+              folderId: p.targetFolderId,
+              fileName: p.fileName,
+              mimeType: p.mimeType,
+              fileSize: p.blob.size
+            };
+          });
 
           if (state.uploadCancelled || chunkIndices.length === 0) continue;
 
@@ -3670,51 +3828,14 @@
       }, 4500);
     }
 
-    function prepareImagePayload(file, optimize) {
-      return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onerror = () => reject(new Error('Gagal membaca file lokal.'));
-        reader.onload = () => {
-          const rawDataUrl = reader.result;
-          if (!optimize || /gif/i.test(file.type) || file.size < 500 * 1024) {
-            return resolve({
-              fileName: file.name,
-              mimeType: file.type || 'image/jpeg',
-              base64Data: rawDataUrl
-            });
-          }
-
-          const img = new Image();
-          img.onerror = () => resolve({
-            fileName: file.name,
-            mimeType: file.type || 'image/jpeg',
-            base64Data: rawDataUrl
-          });
-          img.onload = () => {
-            const maxDim = 2048;
-            let { width, height } = img;
-            if (width > maxDim || height > maxDim) {
-              const ratio = Math.min(maxDim / width, maxDim / height);
-              width = Math.round(width * ratio);
-              height = Math.round(height * ratio);
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(img, 0, 0, width, height);
-            const outMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-            const compressed = canvas.toDataURL(outMime, 0.86);
-            resolve({
-              fileName: file.name,
-              mimeType: outMime,
-              base64Data: compressed.length < rawDataUrl.length ? compressed : rawDataUrl
-            });
-          };
-          img.src = rawDataUrl;
-        };
-        reader.readAsDataURL(file);
-      });
+    async function prepareImagePayload(file, optimize) {
+      const prep = await prepareBinaryForDirectUpload(file, optimize);
+      const base64Data = await blobToDataUrl(prep.blob);
+      return {
+        fileName: prep.fileName,
+        mimeType: prep.mimeType,
+        base64Data
+      };
     }
 
     /* =========================================================================
